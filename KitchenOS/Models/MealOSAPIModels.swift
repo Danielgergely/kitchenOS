@@ -73,6 +73,11 @@ nonisolated enum MealOSAPIError: LocalizedError, Equatable {
         }
     }
 
+    var isQuotaExceeded: Bool {
+        if case .quotaExceeded = self { return true }
+        return false
+    }
+
     /// Unreachable or slow: worth falling back to on-device instead of failing.
     var isConnectivityProblem: Bool {
         switch self {

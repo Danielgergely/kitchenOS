@@ -1,23 +1,22 @@
 import SwiftUI
-import GoogleGenerativeAI
 
 class AIService {
-    // A shared instance so we can easily call it from anywhere
     static let shared = AIService()
-    let config = GenerationConfig(responseMIMEType: "application/json")
-    let apiKey = Secrets.googleApiKey
     let unitList = Unit.allCases.map { $0.rawValue }.joined(separator: ", ")
     let foodTypeList = FoodType.allCases.map { $0.rawValue }.joined(
         separator: ", "
     )
-    
-    // The list of models to rotate through!
-    private let fallbackModels = [
-        "gemini-2.5-flash",
-        "gemini-3-flash-preview",
-        "gemini-2.5-flash-lite"
-    ]
-    
+
+    /// Set when MealOS Cloud was skipped (quota used up, unreachable) and the result came
+    /// from the device instead. The UI shows it once via `takeCloudNotice()`.
+    private(set) var cloudNotice: String?
+
+    func takeCloudNotice() -> String? {
+        defer { cloudNotice = nil }
+        return cloudNotice
+    }
+
+    /// The prompt for Ollama; MealOS Cloud builds its own on the server.
     func getRecipeExtractionAIPrompt(extractFromText: String, tagList: String) -> String {
         let language = RecipeLanguage.current.resolvedLanguageName
         return """
@@ -40,72 +39,21 @@ class AIService {
         - imageUrl (String, the absolute URL of the main recipe image found in the HTML. Look for og:image meta tags or main article images. Return null if none found.)
         """
     }
-    
-    func callLLM(prompt: String, content: any ThrowingPartsRepresentable) async throws -> ExtractedRecipe {
-        var lastError: Error?
-        
-        // Loop through our models one by one
-        for modelName in fallbackModels {
-            do {
-                print("🤖 Attempting AI extraction with model: \(modelName)")
-                let model = GenerativeModel(
-                    name: modelName,
-                    apiKey: apiKey,
-                    generationConfig: config
-                )
-                let response = try await model.generateContent(prompt, content)
-                
-                guard let text = response.text, let data = text.data(using: .utf8) else {
-                    print(
-                        "⚠️ Could not read response from \(modelName). Trying next model..."
-                    )
-                    continue
-                }
-                
-                print("🧠 Success with \(modelName)!")
-                
-                let extracted = try JSONDecoder().decode(
-                    ExtractedRecipe.self,
-                    from: data
-                )
-                return extracted
-                
-            } catch {
-                print(
-                    "❌ Model \(modelName) failed (likely rate limit): \(error.localizedDescription)"
-                )
-                lastError = error
-            }
-        }
-        
-        throw lastError ?? NSError(
-            domain: "AIService",
-            code: -1,
-            userInfo: [NSLocalizedDescriptionKey: "All fallback models failed."]
-        )
 
-    }
-    
-    // Notice this function is `async throws` and RETURNS the ExtractedRecipe
     func extractRecipeFromImage(from image: UIImage, availableTags: [String] = []) async throws -> ExtractedRecipe {
-        let tagList = availableTags.isEmpty ? "None available" : availableTags.joined(
-            separator: ", "
-        )
-        
         switch AIProvider.current {
         case .automatic:
-            return try await extractOnDevice(image: image, availableTags: availableTags)
+            return try await extractOnDevice(image: image, availableTags: availableTags, allowsCloud: true)
         case .local:
             return try await extractLocally(image: image, availableTags: availableTags)
         case .gemini:
-            let prompt = getRecipeExtractionAIPrompt(
-                extractFromText: "this image",
-                tagList: tagList
+            return try await cloudFirst(
+                { try await self.extractInCloud(image: image, ocrText: nil, availableTags: availableTags) },
+                fallback: { try await self.extractOnDevice(image: image, availableTags: availableTags, allowsCloud: false) }
             )
-            return try await callLLM(prompt: prompt, content: image)
         }
     }
-    
+
     private static let maxPageBytes = 5_000_000
 
     /// Decodes with the response's charset (or a <meta> charset), then UTF-8, then Windows-1252.
@@ -124,9 +72,6 @@ class AIService {
     }
 
     func extractRecipeFromURL(from url: URL, availableTags: [String] = []) async throws -> ExtractedRecipe {
-        let tagList = availableTags.isEmpty ? "None available" : availableTags.joined(
-            separator: ", "
-        )
         // Fetch raw HTML
         var pageRequest = URLRequest(url: url)
         pageRequest.timeoutInterval = 20
@@ -172,25 +117,33 @@ class AIService {
             return structured
         }
 
-        // Fallback: the page has no structured data, so use the LLM.
+        // Fallback: the page has no structured data, so use a model.
         print("ℹ️ No JSON-LD found — falling back to AI extraction.")
-        if AIProvider.current == .gemini {
-            let prompt = getRecipeExtractionAIPrompt(
-                extractFromText: "the provided website HTML",
-                tagList: tagList
-            )
-            return try await callLLM(prompt: prompt, content: htmlContent)
-        }
-
         // Local models' context can't take a whole raw page; send its text.
         let pageText = await Task.detached(priority: .userInitiated) {
             WebPageText.readableText(fromHTML: htmlContent)
         }.value
+        let viaCloud = { () async throws -> ExtractedRecipe in
+            let cloudText: String
+            if htmlContent.count <= RecipeExtractRequest.maxTextCharacters {
+                cloudText = htmlContent
+            } else {
+                cloudText = await Task.detached(priority: .userInitiated) {
+                    WebPageText.readableText(fromHTML: htmlContent, limit: RecipeExtractRequest.maxTextCharacters)
+                }.value
+            }
+            return try await self.extractInCloud(source: .url, text: cloudText, availableTags: availableTags)
+        }
         switch AIProvider.current {
         case .automatic:
-            return try await extractOnDevice(pageText: pageText, availableTags: availableTags)
-        case .local, .gemini:
+            return try await extractOnDevice(pageText: pageText, availableTags: availableTags, viaCloud: viaCloud)
+        case .local:
             return try await extractLocally(pageText: pageText, availableTags: availableTags)
+        case .gemini:
+            return try await cloudFirst(
+                viaCloud,
+                fallback: { try await self.extractOnDevice(pageText: pageText, availableTags: availableTags, viaCloud: nil) }
+            )
         }
     }
 
@@ -204,46 +157,57 @@ class AIService {
                 userInfo: [NSLocalizedDescriptionKey: "There's no text to import."]
             )
         }
-        switch AIProvider.current {
-        case .automatic:
-            return try await extractOnDevice(
+        let viaCloud = { try await self.extractInCloud(source: .text, text: text, availableTags: availableTags) }
+        func onDevice(_ viaCloud: (() async throws -> ExtractedRecipe)?) async throws -> ExtractedRecipe {
+            try await extractOnDevice(
                 text: text,
                 lines: text.components(separatedBy: .newlines),
                 availableTags: availableTags,
-                viaMac: { try await self.extractLocally(noteText: text, availableTags: availableTags) }
+                viaMac: { try await self.extractLocally(noteText: text, availableTags: availableTags) },
+                viaCloud: viaCloud
             )
+        }
+        switch AIProvider.current {
+        case .automatic:
+            return try await onDevice(viaCloud)
         case .local:
             return try await extractLocally(noteText: text, availableTags: availableTags)
         case .gemini:
-            let prompt = getRecipeExtractionAIPrompt(
-                extractFromText: "the recipe text below (there is no image, return null for imageUrl)",
-                tagList: tagListText(availableTags)
-            )
-            return try await callLLM(prompt: prompt, content: text)
+            return try await cloudFirst(viaCloud, fallback: { try await onDevice(nil) })
         }
     }
 
     // MARK: - Automatic (on device first)
 
-    /// The best free option this device has: Apple's on-device model, then the
-    /// Mac if one is set up, then plain rules — which always work, offline.
-    private func extractOnDevice(image: UIImage, availableTags: [String]) async throws -> ExtractedRecipe {
+    /// The best option this device has: Apple's on-device model, then the Mac if one
+    /// is set up, then MealOS Cloud (monthly quota), then plain rules — which always
+    /// work, offline.
+    private func extractOnDevice(image: UIImage, availableTags: [String], allowsCloud: Bool) async throws -> ExtractedRecipe {
         let lines = try await TextRecognizer.lines(in: image)
+        let text = lines.joined(separator: "\n")
         return try await extractOnDevice(
-            text: lines.joined(separator: "\n"),
+            text: text,
             lines: lines,
             availableTags: availableTags,
-            viaMac: { try await self.extractLocally(image: image, availableTags: availableTags) }
+            viaMac: { try await self.extractLocally(image: image, availableTags: availableTags) },
+            viaCloud: allowsCloud
+                ? { try await self.extractInCloud(image: image, ocrText: text, availableTags: availableTags) }
+                : nil
         )
     }
 
-    private func extractOnDevice(pageText: String, availableTags: [String]) async throws -> ExtractedRecipe {
+    private func extractOnDevice(
+        pageText: String,
+        availableTags: [String],
+        viaCloud: (() async throws -> ExtractedRecipe)?
+    ) async throws -> ExtractedRecipe {
         let lines = pageText.components(separatedBy: "\n").filter { !$0.hasPrefix("og:image:") }
         var recipe = try await extractOnDevice(
             text: lines.joined(separator: "\n"),
             lines: lines,
             availableTags: availableTags,
-            viaMac: { try await self.extractLocally(pageText: pageText, availableTags: availableTags) }
+            viaMac: { try await self.extractLocally(pageText: pageText, availableTags: availableTags) },
+            viaCloud: viaCloud
         )
         if recipe.imageUrl == nil, let image = pageText.firstMatch(of: /^og:image: (.+)$/.anchorsMatchLineEndings()) {
             recipe = recipe.withImageURL(String(image.1))
@@ -255,7 +219,8 @@ class AIService {
         text: String,
         lines: [String],
         availableTags: [String],
-        viaMac: () async throws -> ExtractedRecipe
+        viaMac: () async throws -> ExtractedRecipe,
+        viaCloud: (() async throws -> ExtractedRecipe)?
     ) async throws -> ExtractedRecipe {
         if OnDeviceModel.isAvailable {
             do {
@@ -271,11 +236,75 @@ class AIService {
                 return try await viaMac()
             } catch {
                 try Task.checkCancellation()
-                print("⚠️ Mac extraction failed: \(error.localizedDescription) — falling back to rules.")
+                print("⚠️ Mac extraction failed: \(error.localizedDescription) — trying the next option.")
+            }
+        }
+        if let viaCloud, MealOSAPIClient.isAvailable {
+            do {
+                return try await viaCloud()
+            } catch {
+                try Task.checkCancellation()
+                print("⚠️ MealOS Cloud failed: \(error.localizedDescription) — falling back to rules.")
+                if case .quotaExceeded? = error as? MealOSAPIError {
+                    cloudNotice = Self.fallbackNotice(for: error, did: "Imported on this device.")
+                }
             }
         }
         print("📝 Parsing the text with rules")
         return RecipeTextParser.parse(lines: lines)
+    }
+
+    // MARK: - MealOS Cloud
+
+    /// The user picked MealOS Cloud: use it, but when the month's quota is used up or the
+    /// Worker can't be reached, import on the device instead and say so.
+    private func cloudFirst<T>(
+        _ cloud: () async throws -> T,
+        fallback: () async throws -> T,
+        fallbackNote: String = "Imported on this device."
+    ) async throws -> T {
+        do {
+            return try await cloud()
+        } catch let error as MealOSAPIError {
+            guard error.isQuotaExceeded || error.isConnectivityProblem else { throw error }
+            print("⚠️ MealOS Cloud: \(error.localizedDescription) — using the device.")
+            cloudNotice = Self.fallbackNotice(for: error, did: fallbackNote)
+            return try await fallback()
+        }
+    }
+
+    static func fallbackNotice(for error: Error, did: String) -> String {
+        let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        return "\(reason) \(did)"
+    }
+
+    private func extractInCloud(source: RecipeExtractRequest.Source, text: String, availableTags: [String]) async throws -> ExtractedRecipe {
+        print("☁️ Extracting with MealOS Cloud (\(source.rawValue))")
+        return try await MealOSAPIClient.shared.extractRecipe(RecipeExtractRequest(
+            source: source,
+            text: String(text.prefix(RecipeExtractRequest.maxTextCharacters)),
+            language: RecipeLanguage.current.resolvedLanguageName,
+            availableTags: availableTags
+        ))
+    }
+
+    private func extractInCloud(image: UIImage, ocrText: String?, availableTags: [String]) async throws -> ExtractedRecipe {
+        guard let jpeg = image.optimizedForDatabase(maxDimension: 1600, compressionQuality: 0.85) else {
+            throw NSError(
+                domain: "AIService",
+                code: -4,
+                userInfo: [NSLocalizedDescriptionKey: "Couldn't prepare the photo for extraction."]
+            )
+        }
+        print("☁️ Extracting with MealOS Cloud (photo)")
+        return try await MealOSAPIClient.shared.extractRecipe(RecipeExtractRequest(
+            source: .photo,
+            text: ocrText,
+            imageBase64: jpeg.base64EncodedString(),
+            imageMimeType: "image/jpeg",
+            language: RecipeLanguage.current.resolvedLanguageName,
+            availableTags: availableTags
+        ))
     }
 
     // MARK: - Local (Ollama)
@@ -466,37 +495,77 @@ class AIService {
         }
         let schema = recommendationSchema(recipeIds: availableRecipes.map { $0.id.uuidString })
 
-        let data: Data
-        switch AIProvider.current {
-        case .automatic:
-            // Apple's on-device model can't hold a whole recipe catalog in its
-            // context, so use the Mac if one is set up, otherwise plain rules.
-            guard OllamaSettings.isConfigured else { return ruleBasedPicks() }
-            do {
-                data = try await OllamaClient.fromSettings().chatJSON(prompt: prompt, schema: schema)
-            } catch {
-                try Task.checkCancellation()
-                print("⚠️ Mac recommendations failed: \(error.localizedDescription) — falling back to rules.")
-                return ruleBasedPicks()
-            }
-        case .local:
-            data = try await OllamaClient.fromSettings().chatJSON(prompt: prompt, schema: schema)
-        case .gemini:
-            let model = GenerativeModel(
-                name: "gemini-3-flash-preview",
-                apiKey: Secrets.googleApiKey,
-                generationConfig: config
-            )
-            let response = try await model.generateContent(prompt)
-            guard let text = response.text, let geminiData = text.data(using: .utf8) else {
-                throw NSError(domain: "AIService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid response from AI."])
-            }
-            data = geminiData
+        func viaMac() async throws -> [LibraryRecommendationResult] {
+            let data = try await OllamaClient.fromSettings().chatJSON(prompt: prompt, schema: schema)
+            return try JSONDecoder().decode([LibraryRecommendationResult].self, from: data)
+        }
+        func viaCloud() async throws -> [LibraryRecommendationResult] {
+            print("☁️ Recommending with MealOS Cloud")
+            return try await MealOSAPIClient.shared.recommend(RecommendRequest(
+                context: .init(
+                    mealType: context.mealType.rawValue,
+                    timeOverride: context.timeOverride,
+                    vibe: context.vibe,
+                    includedIngredients: context.includedIngredients
+                ),
+                preferences: .init(
+                    cookingSkillLevel: preferences.cookingSkillLevel.rawValue,
+                    dietaryPreferences: preferences.dietaryPreferences.rawValue,
+                    allergies: preferences.allergies,
+                    dislikedIngredients: preferences.dislikedIngredients,
+                    favoriteIngredients: preferences.favoriteIngredients,
+                    favoriteTags: preferences.favoriteTags,
+                    targetDailyCalories: preferences.targetDailyCalories,
+                    planLeftovers: preferences.planLeftovers,
+                    maxPrepTimeMinutes: preferences.maxPrepTimeMinutes
+                ),
+                upcomingMeals: upcomingMeals.map(\.displayTitle),
+                pastMeals: pastMeals.map(\.displayTitle),
+                recipes: availableRecipes.prefix(RecommendRequest.maxRecipes).map {
+                    .init(id: $0.id.uuidString, title: $0.title, type: $0.type.rawValue,
+                          totalMinutes: $0.prepTime.totalMinutes, summary: $0.summary)
+                }
+            ))
         }
 
-        let picks = try JSONDecoder().decode([LibraryRecommendationResult].self, from: data)
+        let picks: [LibraryRecommendationResult]
+        switch AIProvider.current {
+        case .automatic:
+            // Apple's on-device model can't hold a whole recipe catalog in its context,
+            // so: the Mac if one is set up, then MealOS Cloud, then plain rules.
+            var found: [LibraryRecommendationResult]?
+            if OllamaSettings.isConfigured {
+                do {
+                    found = try await viaMac()
+                } catch {
+                    try Task.checkCancellation()
+                    print("⚠️ Mac recommendations failed: \(error.localizedDescription) — trying the next option.")
+                }
+            }
+            if found == nil, MealOSAPIClient.isAvailable {
+                do {
+                    found = try await viaCloud()
+                } catch {
+                    try Task.checkCancellation()
+                    print("⚠️ MealOS Cloud recommendations failed: \(error.localizedDescription) — falling back to rules.")
+                    if case .quotaExceeded? = error as? MealOSAPIError {
+                        cloudNotice = Self.fallbackNotice(for: error, did: "Suggestions below are from this device.")
+                    }
+                }
+            }
+            guard let found else { return ruleBasedPicks() }
+            picks = found
+        case .local:
+            picks = try await viaMac()
+        case .gemini:
+            picks = try await cloudFirst(
+                viaCloud,
+                fallback: { ruleBasedPicks() },
+                fallbackNote: "Suggestions below are from this device."
+            )
+        }
+
         let safePicks = DietaryFilter.filter(picks, recipes: availableRecipes, preferences: preferences)
         return safePicks.isEmpty ? ruleBasedPicks() : safePicks
     }
 }
-

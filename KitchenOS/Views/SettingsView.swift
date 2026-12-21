@@ -10,16 +10,19 @@ import UniformTypeIdentifiers
 import CloudKit
 
 struct SettingsView: View {
+    #if DEBUG
     @AppStorage("isAdminMode") private var isAdminMode: Bool = false
     @State private var dummyAdminToggle: Bool = false
+    @State private var showingPasswordAlert = false
+    @State private var adminTokenInput = ""
+    @State private var adminCheckFailed = false
+    #endif
 
     @Environment(\.modelContext) private var modelContext
     @Query private var allRecipes: [Recipe]
     @Query private var allBooks: [RecipeBook]
 
     @State private var showingPreferencesSheet = false
-    @State private var showingPasswordAlert = false
-    @State private var adminPasswordInput = ""
 
     @AppStorage("remindersListName") private var remindersListName: String = "MealOS"
     @AppStorage(RecipeLanguage.storageKey) private var recipeLanguageRaw: String = RecipeLanguage.automatic.rawValue
@@ -27,6 +30,8 @@ struct SettingsView: View {
     @AppStorage(OllamaSettings.serverURLKey) private var ollamaServerURL: String = ""
     @AppStorage(OllamaSettings.modelKey) private var ollamaModel: String = OllamaSettings.defaultModel
     @State private var connectionStatus: ConnectionStatus?
+    @State private var cloudQuota: QuotaStatus?
+    @State private var cloudQuotaError: String?
 
     private let sharing: CloudKitSharingCoordinator = .shared
 
@@ -125,7 +130,12 @@ struct SettingsView: View {
                         }
                         .disabled(connectionStatus == .checking)
                     }
+
+                    if MealOSAPIClient.isAvailable && aiProviderRaw != AIProvider.local.rawValue {
+                        cloudQuotaRows
+                    }
                 }
+                .task { await loadCloudQuota() }
                 .onChange(of: ollamaServerURL) { connectionStatus = nil }
                 .onChange(of: ollamaModel) { connectionStatus = nil }
 
@@ -156,7 +166,8 @@ struct SettingsView: View {
                     }
                 }
 
-                // --- DEVELOPER SECTION ---
+                // --- DEVELOPER SECTION (debug builds only) ---
+                #if DEBUG
                 Section(header: Text("Developer")) {
                     Toggle(isOn: $dummyAdminToggle) {
                         Label("Admin Mode", systemImage: "person.badge.key.fill")
@@ -170,11 +181,15 @@ struct SettingsView: View {
                         }
                     }
                 }
+                #endif
             }
             .navigationTitle("Settings")
+            #if DEBUG
             .onAppear {
-                dummyAdminToggle = isAdminMode
+                dummyAdminToggle = isAdminMode && KeychainStore.string(for: .adminToken) != nil
+                isAdminMode = dummyAdminToggle
             }
+            #endif
 
             // MARK: - Sheets & Alerts
 
@@ -182,22 +197,84 @@ struct SettingsView: View {
                 UserPreferencesSheet()
             }
 
+            #if DEBUG
             .alert("Admin Access", isPresented: $showingPasswordAlert) {
-                SecureField("Enter Password", text: $adminPasswordInput)
+                SecureField("Admin Token", text: $adminTokenInput)
                 Button("Cancel", role: .cancel) {
-                    adminPasswordInput = ""
+                    adminTokenInput = ""
                     dummyAdminToggle = isAdminMode
                 }
                 Button("Verify") {
-                    if let password = Secrets.adminPassword, adminPasswordInput == password {
-                        isAdminMode = true
-                        dummyAdminToggle = true
-                    }
-                    adminPasswordInput = ""
+                    let token = adminTokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                    adminTokenInput = ""
+                    Task { await unlockAdmin(token: token) }
                 }
             } message: {
-                Text("Please enter the developer password to enable publishing tools.")
+                Text("Enter the MealOS Cloud admin token to enable publishing tools.")
             }
+            .alert("Admin token not accepted", isPresented: $adminCheckFailed) {
+                Button("OK", role: .cancel) { }
+            }
+            #endif
+        }
+    }
+
+    // MARK: - Admin
+
+    #if DEBUG
+    private func unlockAdmin(token: String) async {
+        guard !token.isEmpty, (try? await MealOSAPIClient.shared.adminCheck(token: token)) == true else {
+            adminCheckFailed = true
+            return
+        }
+        KeychainStore.set(token, for: .adminToken)
+        isAdminMode = true
+        dummyAdminToggle = true
+    }
+    #endif
+
+    // MARK: - MealOS Cloud quota
+
+    private func loadCloudQuota() async {
+        guard MealOSAPIClient.isAvailable else { return }
+        do {
+            cloudQuota = try await MealOSAPIClient.shared.quota()
+            cloudQuotaError = nil
+        } catch is CancellationError {
+        } catch {
+            cloudQuotaError = error.localizedDescription
+        }
+    }
+
+    @ViewBuilder
+    private var cloudQuotaRows: some View {
+        if let quota = cloudQuota {
+            quotaRow("Cloud Recipe Imports", systemImage: "icloud.and.arrow.down", usage: quota.recipe)
+            quotaRow("Cloud Receipt Scans", systemImage: "receipt", usage: quota.receipt)
+            quotaRow("Cloud Suggestions", systemImage: "sparkles", usage: quota.recommend)
+            if let reset = quota.recipe.resetsAt {
+                LabeledContent {
+                    Text(MealOSAPIError.resetFormat(reset))
+                } label: {
+                    Label("Resets", systemImage: "calendar")
+                }
+            }
+        } else if let cloudQuotaError {
+            LabeledContent {
+                Text(cloudQuotaError).foregroundStyle(.secondary)
+            } label: {
+                Label("MealOS Cloud", systemImage: "icloud.slash")
+            }
+        }
+    }
+
+    private func quotaRow(_ title: String, systemImage: String, usage: QuotaUsage) -> some View {
+        LabeledContent {
+            Text("\(usage.used) of \(usage.quota) used")
+                .monospacedDigit()
+                .foregroundStyle(usage.used >= usage.quota ? .orange : .secondary)
+        } label: {
+            Label(title, systemImage: systemImage)
         }
     }
 
@@ -245,11 +322,11 @@ struct SettingsView: View {
         if case .failed(let message) = connectionStatus {
             Text(message).foregroundStyle(.red)
         } else if aiProviderRaw == AIProvider.automatic.rawValue {
-            Text("Free, and private by default. Photo imports use Apple's on-device model where the device supports Apple Intelligence; otherwise, or if it fails, your Mac if a server is entered, and finally simple text rules that work on every device, offline. Meal suggestions use your Mac if set, otherwise rules based on your preferences.")
+            Text("Imports use Apple's on-device model where Apple Intelligence is available, then your Mac if a server is entered, then MealOS Cloud while this month's free cloud imports last, then simple text rules that work offline. Suggestions use your Mac if set, then MealOS Cloud, then rules based on your preferences.")
         } else if aiProviderRaw == AIProvider.local.rawValue {
             Text("Photo and web imports and meal suggestions run on Ollama on your Mac, for free. The Mac must be awake and reachable from this device. Recommended: connect both devices with Tailscale and enter the Mac's Tailscale address here, e.g. http://100.x.y.z:11434. Ollama has no password, so don't expose it to shared Wi-Fi.")
         } else {
-            Text("Uses Google's Gemini API, which is billed per request.")
+            Text("Imports and suggestions run on MealOS Cloud. When this month's free cloud imports are used up, imports run on this device.")
         }
     }
 

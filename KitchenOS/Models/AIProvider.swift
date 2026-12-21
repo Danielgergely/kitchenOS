@@ -2,12 +2,13 @@
 //  AIProvider.swift
 //  KitchenOS
 //
-//  Which model backs recipe extraction and library recommendations, all free
-//  except Gemini:
+//  Which model backs recipe extraction and library recommendations:
 //  - `.automatic` uses the best the device has: Apple's on-device model, then
-//    the Mac if one is set up, then plain rules that work on every device.
+//    the Mac if one is set up, then MealOS Cloud (monthly quota), then plain
+//    rules that work on every device.
 //  - `.local` always talks to an Ollama server, typically on the user's Mac.
-//  - `.gemini` is the original paid Google API path.
+//  - `.gemini` is MealOS Cloud (the mealos-api Worker). The raw value stays
+//    "gemini" so stored settings keep working.
 //
 //  Stored in UserDefaults so the non-View AIService can read it directly, and
 //  bound via @AppStorage in Settings — same pattern as RecipeLanguage.
@@ -30,16 +31,16 @@ enum AIProvider: String, CaseIterable, Identifiable {
         return provider.isAvailable ? provider : .automatic
     }
 
-    /// Gemini needs an API key, which builds may ship without (CI treats it as optional).
+    /// MealOS Cloud needs App Attest (or the debug bypass in the simulator).
     var isAvailable: Bool {
-        self != .gemini || !Secrets.googleApiKey.isEmpty
+        self != .gemini || MealOSAPIClient.isAvailable
     }
 
     var displayName: String {
         switch self {
         case .automatic: return "Automatic (On Device)"
         case .local:  return "Your Mac (Ollama)"
-        case .gemini: return "Google Gemini"
+        case .gemini: return "MealOS Cloud"
         }
     }
 }

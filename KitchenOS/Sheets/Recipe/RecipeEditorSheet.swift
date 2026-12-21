@@ -7,7 +7,6 @@
 import SwiftUI
 import SwiftData
 import PhotosUI
-import GoogleGenerativeAI
 
 struct RecipeEditorSheet: View {
     @Environment(\.modelContext) private var modelContext
@@ -38,6 +37,7 @@ struct RecipeEditorSheet: View {
     @State private var isScanning = false
     @State private var scanTask: Task<Void, Never>?
     @State private var scanError: String?
+    @State private var scanNotice: String?
     
     // AI stuff
     @State private var showingImageSourceDialog = false
@@ -321,6 +321,14 @@ struct RecipeEditorSheet: View {
                 Text("Paste the link to the recipe.")
             }
             .onDisappear { scanTask?.cancel() }
+            .alert("Imported on Device", isPresented: Binding(
+                get: { scanNotice != nil },
+                set: { if !$0 { scanNotice = nil } }
+            )) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(scanNotice ?? "")
+            }
             .alert("Import Failed", isPresented: Binding(
                 get: { scanError != nil },
                 set: { if !$0 { scanError = nil } }
@@ -476,6 +484,7 @@ struct RecipeEditorSheet: View {
 
                 apply(RecipeMapper.extractedRecipeToRecipe(extracted, availableTags: allTags),
                       coverImageData: coverImageData)
+                scanNotice = AIService.shared.takeCloudNotice()
             } catch {
                 if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return }
                 scanError = error.localizedDescription

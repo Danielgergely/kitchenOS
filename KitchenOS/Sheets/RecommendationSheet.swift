@@ -35,6 +35,7 @@ struct RecommendationSheet: View {
     
     @State private var isGenerating = false
     @State private var errorMessage: String?
+    @State private var cloudNotice: String?
     /// The suggestion whose "Plan this Meal" was tapped. Driving the sheet off the
     /// recipe (instead of a shared Bool) is what keeps the right one being presented.
     @State private var recipeToPlan: Recipe?
@@ -64,6 +65,11 @@ struct RecommendationSheet: View {
                     if isGenerating {
                         loadingSection
                     } else if !recommendations.isEmpty {
+                        if let cloudNotice {
+                            Text(cloudNotice)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                         ForEach(recommendations.indices, id: \.self) { idx in
                             let rec = recommendations[idx]
                             resultSection(recipe: rec.recipe, reason: rec.reason, index: idx + 1)
@@ -191,6 +197,7 @@ struct RecommendationSheet: View {
     private func generate() {
         isGenerating = true
         errorMessage = nil
+        cloudNotice = nil
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         
         Task {
@@ -215,6 +222,7 @@ struct RecommendationSheet: View {
                         self.errorMessage = "AI suggested recipes that couldn't be found."
                     } else {
                         self.recommendations = matched
+                        self.cloudNotice = AIService.shared.takeCloudNotice()
                     }
                     self.isGenerating = false
                 }
