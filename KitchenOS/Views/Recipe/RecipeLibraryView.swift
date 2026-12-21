@@ -256,7 +256,7 @@ struct RecipeLibraryView: View {
                         importError = error.localizedDescription
                     }
                 case .failure(let error):
-                    print("❌ File selection failed: \(error)")
+                    importError = error.localizedDescription
                 }
             }
             // The alert that asks the user if they want to overwrite

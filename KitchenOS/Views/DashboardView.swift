@@ -33,6 +33,8 @@ struct DashboardView: View {
     @State private var sidebarWidth: CGFloat = 320.0
     
     @AppStorage("dashboardLayout") var layoutData: Data = Data()
+    @State private var showLayoutReset = false
+    @State private var layoutSaveFailed = false
     
     @State private var selectedSlotIndex: Int?
     @State private var showingWidgetPicker = false
@@ -87,6 +89,16 @@ struct DashboardView: View {
             }
         }
         .onAppear(perform: loadLayout)
+        .alert("Dashboard Reset", isPresented: $showLayoutReset) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your saved dashboard layout could not be read, so it was reset.")
+        }
+        .alert("Layout Not Saved", isPresented: $layoutSaveFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your dashboard changes could not be saved.")
+        }
     }
     
     // MARK: - Widget Slot Helper
@@ -150,14 +162,20 @@ struct DashboardView: View {
     
     // MARK: - Layout Persistence
     private func saveLayout() {
-        if let encoded = try? JSONEncoder().encode(widgetLayout) {
-            layoutData = encoded
+        do {
+            layoutData = try JSONEncoder().encode(widgetLayout)
+        } catch {
+            layoutSaveFailed = true
         }
     }
     
     private func loadLayout() {
-        if let decoded = try? JSONDecoder().decode([DashboardSlot].self, from: layoutData) {
+        guard !layoutData.isEmpty else { return }
+        if let decoded = try? JSONDecoder().decode([DashboardSlot].self, from: layoutData), decoded.count == widgetLayout.count {
             widgetLayout = decoded
+        } else {
+            layoutData = Data()
+            showLayoutReset = true
         }
     }
     

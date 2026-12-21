@@ -17,6 +17,7 @@ struct RecipeBookDetailView: View {
     @State private var deleteWhenGone = false
     @State private var isShowingAddRecipeSheet = false
     @State private var exportFile: ExportFile?
+    @State private var showExportFailed = false
     
     @State private var searchText = ""
     @State private var selectedTags: [Tag] = []
@@ -133,6 +134,8 @@ struct RecipeBookDetailView: View {
                 Button {
                     if let url = DataExchangeService.exportBook(book) {
                         exportFile = ExportFile(url: url)
+                    } else {
+                        showExportFailed = true
                     }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
@@ -154,6 +157,11 @@ struct RecipeBookDetailView: View {
             guard deleteWhenGone else { return }
             RecipeDeletion.delete(book, in: modelContext)
             try? RecipeDeletion.save(modelContext)
+        }
+        .alert("Export Failed", isPresented: $showExportFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The file could not be created. Please try again.")
         }
         .sheet(item: $exportFile) { file in
             ShareSheet(activityItems: [file.url])

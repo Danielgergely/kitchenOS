@@ -23,6 +23,7 @@ struct RecipeBookEditorSheet: View {
     
     @State private var exportURL: URL?
     @State private var showShareSheet = false
+    @State private var showExportFailed = false
     
     // delete stuff
     @State private var showingDeleteConfirmation = false
@@ -136,6 +137,8 @@ struct RecipeBookEditorSheet: View {
                             ) {
                                 exportURL = url
                                 showShareSheet = true
+                            } else {
+                                showExportFailed = true
                             }
                         } label: {
                             Image(systemName: "square.and.arrow.up")
@@ -163,6 +166,11 @@ struct RecipeBookEditorSheet: View {
                     }
                 }
                 Button("Cancel", role: .cancel) { }
+            }
+            .alert("Export Failed", isPresented: $showExportFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("The file could not be created. Please try again.")
             }
             .alert("Delete Cookbook?", isPresented: $showingDeleteConfirmation) {
                 Button("Delete", role: .destructive) {

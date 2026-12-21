@@ -68,6 +68,7 @@ class RemindersService: ObservableObject {
         do {
             let targetList = try findOrCreateRemindersCalendar(named: listName)
 
+            var created: [(ShoppingItem, EKReminder)] = []
             for item in items {
                 let reminder = EKReminder(eventStore: store)
                 let amountPrefix = item.amount > 0 ? "\(item.amount) " : ""
@@ -77,14 +78,15 @@ class RemindersService: ObservableObject {
 
                 try store.save(reminder, commit: false)
 
-                item.reminderId = reminder.calendarItemIdentifier
+                created.append((item, reminder))
             }
 
             try store.commit()
+            for (item, reminder) in created { item.reminderId = reminder.calendarItemIdentifier }
             HapticManager.notification(type: .success)
             return .success(count: items.count, listName: listName)
         } catch {
-            print("Failed to find/create reminders list: \(error.localizedDescription)")
+            print("Reminders export failed: \(error.localizedDescription)")
             HapticManager.notification(type: .error)
             return .failure(error.localizedDescription)
         }
