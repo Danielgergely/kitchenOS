@@ -75,4 +75,89 @@ struct DataExchangeTests {
         #expect(try context.fetch(FetchDescriptor<Recipe>()).isEmpty)
         #expect(try context.fetch(FetchDescriptor<Ingredient>()).isEmpty)
     }
+
+    // MARK: - Import
+
+    private func exported(_ recipes: [Recipe], books: [RecipeBook]) throws -> TransferBackup {
+        let url = try #require(DataExchangeService.generateExportFile(from: recipes, books: books, filename: "test-\(UUID()).json"))
+        defer { try? FileManager.default.removeItem(at: url) }
+        return try JSONDecoder().decode(TransferBackup.self, from: Data(contentsOf: url))
+    }
+
+    private func seedLibrary() throws -> (RecipeBook, [Recipe]) {
+        let book = RecipeBook(title: "Italian")
+        let tag = Tag(name: "Quick", icon: "bolt")
+        let a = recipe("Pasta"), b = recipe("Pizza"), solo = recipe("Soup")
+        [a, b, solo].forEach { context.insert($0) }
+        context.insert(book); context.insert(tag)
+        a.book = book; b.book = book
+        a.tags = [tag]
+        try context.save()
+        return (book, [a, b, solo])
+    }
+
+    @Test func exportImportRoundTrip() throws {
+        let (book, recipes) = try seedLibrary()
+        let backup = try exported(recipes, books: [book])
+
+        let target = try ModelContainer(
+            for: Schema(versionedSchema: SchemaV1.self),
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let targetContext = ModelContext(target)
+        try DataExchangeService.executeImport(backup: backup, context: targetContext, overwrite: false)
+
+        let imported = try targetContext.fetch(FetchDescriptor<Recipe>())
+        #expect(Set(imported.map(\.title)) == ["Pasta", "Pizza", "Soup"])
+        let pasta = try #require(imported.first { $0.title == "Pasta" })
+        #expect(pasta.book?.title == "Italian")
+        #expect(pasta.book?.id == book.id)
+        #expect((pasta.tags ?? []).map(\.name) == ["Quick"])
+        #expect(pasta.ingredients?.first?.name == "Flour")
+        #expect(imported.first { $0.title == "Soup" }?.book == nil)
+        #expect(try targetContext.fetch(FetchDescriptor<Ingredient>()).count == 3)
+
+        // Importing the same file again without overwrite adds nothing.
+        try DataExchangeService.executeImport(backup: backup, context: targetContext, overwrite: false)
+        #expect(try targetContext.fetch(FetchDescriptor<Recipe>()).count == 3)
+    }
+
+    @Test func overwriteReplacesWithoutDuplicatesOrLosingPlannedMeals() throws {
+        let (book, recipes) = try seedLibrary()
+        let backup = try exported(recipes, books: [book])
+
+        let pasta = recipes[0]
+        pasta.title = "Pasta (edited)"
+        let day = Day(date: Date())
+        let meal = PlannedMeal(type: .dinner, day: day, recipe: pasta)
+        context.insert(day); context.insert(meal)
+        try context.save()
+
+        try DataExchangeService.executeImport(backup: backup, context: context, overwrite: true)
+
+        let all = try context.fetch(FetchDescriptor<Recipe>())
+        #expect(all.count == 3)
+        #expect(Set(all.map(\.title)) == ["Pasta", "Pizza", "Soup"])
+        #expect(try context.fetch(FetchDescriptor<Ingredient>()).count == 3)
+        #expect(try context.fetch(FetchDescriptor<RecipeBook>()).count == 1)
+        let plannedMeal = try #require(try context.fetch(FetchDescriptor<PlannedMeal>()).first)
+        #expect(plannedMeal.recipe?.title == "Pasta")
+    }
+
+    @Test func duplicateIdsDoNotCrash() throws {
+        let id = UUID()
+        context.insert(RecipeBook(id: id, title: "One"))
+        context.insert(RecipeBook(id: id, title: "Two"))
+        try context.save()
+
+        let tBook = TransferRecipeBook(id: id, title: "Restored", icon: "folder", imageData: nil)
+        let tRecipe = TransferRecipe(title: "R", summary: "", instructions: "", imageData: nil, typeRawValue: FoodType.mainDish.rawValue,
+                                     prepTime: 0, cookTime: 0, ingredients: [], tags: [], bookId: id)
+        let backup = TransferBackup(books: [tBook, tBook], recipes: [tRecipe, tRecipe])
+
+        try DataExchangeService.executeImport(backup: backup, context: context, overwrite: true)
+
+        #expect(try context.fetch(FetchDescriptor<Recipe>()).count == 1)
+        #expect(try context.fetch(FetchDescriptor<RecipeBook>()).contains { $0.title == "Restored" })
+    }
 }

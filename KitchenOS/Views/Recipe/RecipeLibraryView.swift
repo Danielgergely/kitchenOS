@@ -21,6 +21,7 @@ struct RecipeLibraryView: View {
     @State private var showingAddBookOptions = false
     @State private var showingFileImporter = false
     @State private var pendingImport: TransferBackup? = nil
+    @State private var importError: String?
     @State private var showingOverwriteAlert = false
     @State private var collidingBookName = ""
     
@@ -252,6 +253,7 @@ struct RecipeLibraryView: View {
                         }
                     } catch {
                         print("❌ Failed to parse import file: \(error)")
+                        importError = error.localizedDescription
                     }
                 case .failure(let error):
                     print("❌ File selection failed: \(error)")
@@ -261,7 +263,11 @@ struct RecipeLibraryView: View {
             .alert("Book Already Exists", isPresented: $showingOverwriteAlert) {
                 Button("Overwrite", role: .destructive) {
                     if let backup = pendingImport {
-                        try? DataExchangeService.executeImport(backup: backup, context: modelContext, overwrite: true)
+                        do {
+                            try DataExchangeService.executeImport(backup: backup, context: modelContext, overwrite: true)
+                        } catch {
+                            importError = error.localizedDescription
+                        }
                         pendingImport = nil
                     }
                 }
@@ -270,6 +276,14 @@ struct RecipeLibraryView: View {
                 }
             } message: {
                 Text("You already have '\(collidingBookName)' in your library. Do you want to overwrite it and replace all its recipes?")
+            }
+            .alert("Import failed", isPresented: Binding(
+                get: { importError != nil },
+                set: { if !$0 { importError = nil } }
+            )) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("Nothing was changed. \(importError ?? "")")
             }
             .scrollDismissesKeyboard(.interactively)
             // This forcefully drops focus if one just tap on an empty space

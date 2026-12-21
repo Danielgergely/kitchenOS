@@ -60,24 +60,35 @@ enum DataExchangeService {
         return try JSONDecoder().decode(TransferBackup.self, from: data)
     }
 
+    /// Imports a backup in one save. New records are built before anything is deleted,
+    /// and on any failure every pending change is rolled back, so nothing is lost.
     static func executeImport(backup: TransferBackup, context: ModelContext, overwrite: Bool) throws {
+        do {
+            try applyImport(backup: backup, context: context, overwrite: overwrite)
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    private static func applyImport(backup: TransferBackup, context: ModelContext, overwrite: Bool) throws {
         let existingBooks = try context.fetch(FetchDescriptor<RecipeBook>())
-        let existingBooksMap = Dictionary(uniqueKeysWithValues: existingBooks.map { ($0.id, $0) })
+        let existingBooksMap = Dictionary(existingBooks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let existingRecipes = try context.fetch(FetchDescriptor<Recipe>())
 
         let resolveTag = makeTagResolver(context: context)
         var restoredBooks: [UUID: RecipeBook] = [:]
+        var replacedRecipes: [Recipe] = []
 
-        // Books & collisions
-        for tBook in backup.books {
+        for tBook in backup.books where restoredBooks[tBook.id] == nil {
             if let existingBook = existingBooksMap[tBook.id] {
-                guard overwrite else { continue }
-                existingBook.title = tBook.title
-                existingBook.icon = tBook.icon
-                existingBook.image = tBook.imageData
-
-                // Delete the book's old recipes so overwriting doesn't duplicate them.
-                for oldRecipe in existingBook.recipes ?? [] {
-                    context.delete(oldRecipe)
+                if overwrite {
+                    existingBook.title = tBook.title
+                    existingBook.icon = tBook.icon
+                    existingBook.image = tBook.imageData
+                    // The book's old recipes are replaced by the ones in the backup.
+                    replacedRecipes += existingBook.recipes ?? []
                 }
                 restoredBooks[tBook.id] = existingBook
             } else {
@@ -87,14 +98,22 @@ enum DataExchangeService {
             }
         }
 
-        // Existing recipes for de-duplication (by origin id or sourceRecipeId).
-        let existingRecipes = (try? context.fetch(FetchDescriptor<Recipe>())) ?? []
-        var seenIds = Set(existingRecipes.map { $0.id })
-        seenIds.formUnion(existingRecipes.compactMap { $0.sourceRecipeId })
+        // Existing recipes by origin id or sourceRecipeId, for de-duplication and overwrite.
+        var existingByOrigin: [UUID: [Recipe]] = [:]
+        for recipe in existingRecipes {
+            existingByOrigin[recipe.id, default: []].append(recipe)
+            if let source = recipe.sourceRecipeId, source != recipe.id {
+                existingByOrigin[source, default: []].append(recipe)
+            }
+        }
 
-        for transfer in backup.recipes {
-            if seenIds.contains(transfer.id) && !overwrite { continue }
-            seenIds.insert(transfer.id)
+        var importedIds = Set<UUID>()
+        var replacements: [PersistentIdentifier: Recipe] = [:]
+
+        for transfer in backup.recipes where !importedIds.contains(transfer.id) {
+            importedIds.insert(transfer.id)
+            let matches = existingByOrigin[transfer.id] ?? []
+            if !matches.isEmpty && !overwrite { continue }
 
             let newRecipe = transfer.makeRecipe(resolveTag: resolveTag)
             // Link to its book if that book came along in this backup; otherwise import
@@ -103,9 +122,24 @@ enum DataExchangeService {
                 newRecipe.book = matchingBook
             }
             context.insert(newRecipe)
+
+            for old in matches {
+                replacements[old.persistentModelID] = newRecipe
+                replacedRecipes.append(old)
+            }
         }
 
-        try context.save()
+        // Only now remove what the backup replaces. Planned meals move to the new copy.
+        var deleted = Set<PersistentIdentifier>()
+        for old in replacedRecipes where deleted.insert(old.persistentModelID).inserted {
+            if let replacement = replacements[old.persistentModelID] {
+                for meal in old.plannedMeals ?? [] {
+                    meal.recipe = replacement
+                }
+                old.plannedMeals = []
+            }
+            RecipeDeletion.delete(old, in: context)
+        }
     }
 
     /// Reuses an existing tag with the same name, or inserts a new one — so importing
