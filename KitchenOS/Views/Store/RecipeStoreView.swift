@@ -25,77 +25,82 @@ struct RecipeStoreView: View {
     @State private var showingOverwriteAlert = false
     @State private var errorAlert: (title: String, message: String)?
 
-    let gridColumns = [GridItem(.adaptive(minimum: 240, maximum: 300), spacing: 20)]
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
+    private var gridColumns: [GridItem] {
+        sizeClass == .compact
+            ? [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 16)]
+            : [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 20)]
+    }
+
+    // The host provides the NavigationStack (More tab on compact, detail column on regular).
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                if isLoading {
-                    ProgressView().padding(.top, 50)
-                } else if let listingError {
-                    ContentUnavailableView {
-                        Label(BookPurchaseStore.isOffline(listingError) ? "You're Offline" : "Store Unavailable",
-                              systemImage: BookPurchaseStore.isOffline(listingError) ? "wifi.slash" : "exclamationmark.triangle")
-                    } description: {
-                        Text(BookPurchaseStore.isOffline(listingError) ? "The Recipe Store needs an internet connection." : listingError.localizedDescription)
-                    } actions: {
-                        Button("Try Again") { Task { await fetchBooks() } }
-                    }
-                    .padding(.top, 50)
-                } else {
-                    VStack(alignment: .leading) {
-                        Text("Featured Cookbooks")
-                            .font(.title2.bold())
+        ScrollView {
+            if isLoading {
+                ProgressView().padding(.top, 50)
+            } else if let listingError {
+                ContentUnavailableView {
+                    Label(BookPurchaseStore.isOffline(listingError) ? "You're Offline" : "Store Unavailable",
+                          systemImage: BookPurchaseStore.isOffline(listingError) ? "wifi.slash" : "exclamationmark.triangle")
+                } description: {
+                    Text(BookPurchaseStore.isOffline(listingError) ? "The Recipe Store needs an internet connection." : listingError.localizedDescription)
+                } actions: {
+                    Button("Try Again") { Task { await fetchBooks() } }
+                }
+                .padding(.top, 50)
+            } else {
+                VStack(alignment: .leading) {
+                    Text("Featured Cookbooks")
+                        .font(.title2.bold())
+                        .padding(.horizontal)
+                        .padding(.top, 10)
+
+                    if store.productsState == .offline {
+                        Label("You're offline. Prices and purchases need a connection.", systemImage: "wifi.slash")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                             .padding(.horizontal)
-                            .padding(.top, 10)
-
-                        if store.productsState == .offline {
-                            Label("You're offline. Prices and purchases need a connection.", systemImage: "wifi.slash")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal)
-                        }
-
-                        storeGrid
                     }
+
+                    storeGrid
                 }
             }
-            .navigationTitle("Recipe Store")
-            .background(Color(uiColor: .systemGroupedBackground))
-            .refreshable { await fetchBooks() }
-            .navigationDestination(for: StoreRecipeBook.self) { book in
-                StoreBookDetailView(book: book) { perform($0, on: book) }
+        }
+        .navigationTitle("Recipe Store")
+        .background(Color(uiColor: .systemGroupedBackground))
+        .refreshable { await fetchBooks() }
+        .navigationDestination(for: StoreRecipeBook.self) { book in
+            StoreBookDetailView(book: book) { perform($0, on: book) }
+        }
+        .task { await fetchBooks() }
+        .overlay(alignment: .top) {
+            if let toastMessage {
+                Label(toastMessage, systemImage: "checkmark.circle.fill")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .padding()
+                    .background(Color.green)
+                    .clipShape(Capsule())
+                    .shadow(radius: 5)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .padding(.top, 16)
             }
-            .task { await fetchBooks() }
-            .overlay(alignment: .top) {
-                if let toastMessage {
-                    Label(toastMessage, systemImage: "checkmark.circle.fill")
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .padding()
-                        .background(Color.green)
-                        .clipShape(Capsule())
-                        .shadow(radius: 5)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                        .padding(.top, 16)
-                }
+        }
+        .alert("Book Already Exists", isPresented: $showingOverwriteAlert, presenting: pendingImport) { pending in
+            Button("Overwrite", role: .destructive) {
+                finishImport(pending.backup, book: pending.book, overwrite: true)
             }
-            .alert("Book Already Exists", isPresented: $showingOverwriteAlert, presenting: pendingImport) { pending in
-                Button("Overwrite", role: .destructive) {
-                    finishImport(pending.backup, book: pending.book, overwrite: true)
-                }
-                Button("Keep Both") {
-                    finishImport(pending.backup, book: pending.book, overwrite: false)
-                }
-                Button("Cancel", role: .cancel) { pendingImport = nil }
-            } message: { pending in
-                Text("'\(pending.book.title)' is already in your library. Overwrite replaces its recipes.")
+            Button("Keep Both") {
+                finishImport(pending.backup, book: pending.book, overwrite: false)
             }
-            .alert(errorAlert?.title ?? "", isPresented: Binding(get: { errorAlert != nil }, set: { if !$0 { errorAlert = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorAlert?.message ?? "")
-            }
+            Button("Cancel", role: .cancel) { pendingImport = nil }
+        } message: { pending in
+            Text("'\(pending.book.title)' is already in your library. Overwrite replaces its recipes.")
+        }
+        .alert(errorAlert?.title ?? "", isPresented: Binding(get: { errorAlert != nil }, set: { if !$0 { errorAlert = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorAlert?.message ?? "")
         }
     }
 
@@ -128,7 +133,11 @@ struct RecipeStoreView: View {
 
     private func fetchBooks() async {
         do {
+            #if DEBUG
+            availableBooks = SampleData.isRequested ? SampleData.storeBooks : try await RecipeStoreService.shared.fetchAvailableBooks()
+            #else
             availableBooks = try await RecipeStoreService.shared.fetchAvailableBooks()
+            #endif
             listingError = nil
             isLoading = false
             if store.importer == nil { store.importer = SwiftDataBookImporter(context: modelContext) }

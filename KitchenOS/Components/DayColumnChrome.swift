@@ -65,21 +65,24 @@ struct SlotCornerButton: View {
         if hasMeal {
             Button(action: onDelete) {
                 Image(systemName: "trash")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.caption.bold())
                     .foregroundStyle(.red)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .padding(4)
+            .accessibilityLabel("Delete meal")
         } else if let onCloseEmpty {
             Button(action: onCloseEmpty) {
                 Image(systemName: expandUp ? "chevron.down" : "chevron.up")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.caption2.bold())
                     .foregroundStyle(.secondary)
                     .padding(6)
                     .background(.ultraThinMaterial)
                     .clipShape(Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .padding(6)
+            .accessibilityLabel("Collapse empty slot")
         }
     }
 }

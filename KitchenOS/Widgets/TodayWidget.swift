@@ -9,6 +9,8 @@ import SwiftUI
 struct TodayWidget: View {
     let meals: [PlannedMeal]
     let isLandscape: Bool
+    /// Phone width: one row per meal instead of side-by-side columns.
+    var isCompact = false
     
     var body: some View {
         DashboardCard(color: .blue) {
@@ -30,21 +32,29 @@ struct TodayWidget: View {
                 // --- Content ---
                 if todaysMeals.isEmpty {
                     VStack(spacing: 12) {
-                        Spacer()
+                        Spacer(minLength: 0)
                         Image(systemName: "fork.knife.circle.fill")
-                            .font(.system(size: 40))
+                            .font(.largeTitle)
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                         Text("Nothing planned for today.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        Spacer()
+                        Spacer(minLength: 0)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.vertical, isCompact ? 8 : 0)
+                } else if isCompact {
+                    VStack(spacing: 12) {
+                        ForEach(todaysMeals.sorted(by: { Self.order($0.type) < Self.order($1.type) })) { meal in
+                            compactRow(meal)
+                        }
+                    }
                 } else {
                     let mealLayout = isLandscape ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
                     
                     mealLayout {
-                        ForEach(todaysMeals.sorted(by: { $0.type.rawValue > $1.type.rawValue })) { meal in
+                        ForEach(todaysMeals.sorted(by: { Self.order($0.type) < Self.order($1.type) })) { meal in
                             
                             // Individual Meal Item
                             VStack(alignment: .leading, spacing: 8) {
@@ -85,6 +95,39 @@ struct TodayWidget: View {
         }
     }
     
+    private static func order(_ type: MealType) -> Int { MealType.allCases.firstIndex(of: type) ?? 0 }
+
+    private func compactRow(_ meal: PlannedMeal) -> some View {
+        HStack(spacing: 12) {
+            Group {
+                if let data = meal.recipe?.image ?? getLeftoverImage(for: meal), let uiImage = UIImage(data: data) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFill()
+                        .opacity(meal.cookingType == .leftovers ? 0.3 : 1.0)
+                } else {
+                    Color.blue.opacity(0.1)
+                        .overlay { Image(systemName: "fork.knife").foregroundStyle(.blue.opacity(0.5)) }
+                }
+            }
+            .frame(width: 56, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(meal.type.rawValue.capitalized)
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                Text(meal.displayTitle)
+                    .font(.headline)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private func getLeftoverImage(for meal: PlannedMeal) -> Data? {
         guard meal.cookingType == .leftovers else { return nil }
         

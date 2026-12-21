@@ -15,6 +15,10 @@ struct BaseWidgetLayout<MainContent: View, ExtraStats: View>: View {
     
     @ViewBuilder let mainContent: () -> MainContent
     @ViewBuilder let extraStats: () -> ExtraStats
+
+    @ScaledMetric(relativeTo: .body) private var smallArt = 48
+    @ScaledMetric(relativeTo: .body) private var mediumArt = 100
+    @ScaledMetric(relativeTo: .body) private var largeArt = 140
     
     var body: some View {
         let isSmall = size == .small
@@ -24,8 +28,8 @@ struct BaseWidgetLayout<MainContent: View, ExtraStats: View>: View {
             // 1. Main Content
             mainContent()
                 .frame(
-                    width: isSmall ? 48 : (size == .large ? 140 : 100),
-                    height: isSmall ? 48 : (size == .large ? 140 : 100)
+                    width: isSmall ? smallArt : (size == .large ? largeArt : mediumArt),
+                    height: isSmall ? smallArt : (size == .large ? largeArt : mediumArt)
                 )
             
             // 2. Text & Stats
@@ -33,6 +37,7 @@ struct BaseWidgetLayout<MainContent: View, ExtraStats: View>: View {
                 Label(title, systemImage: icon)
                     .font(.caption.bold())
                     .foregroundStyle(color)
+                    .accessibilityAddTraits(.isHeader)
                     .textCase(.uppercase)
                     .lineLimit(1)
                 

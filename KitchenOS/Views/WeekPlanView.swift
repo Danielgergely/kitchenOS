@@ -895,8 +895,10 @@ struct SharedMealSlotView: View {
     private var columnBody: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.uppercased())
-                .font(.system(size: 10, weight: .bold))
+                .font(.caption2.bold())
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
             ZStack(alignment: .topTrailing) {
                 ZStack(alignment: .bottomLeading) {
@@ -922,15 +924,16 @@ struct SharedMealSlotView: View {
                     if let meal {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(meal.recipeTitle ?? meal.mealType.rawValue.capitalized)
-                                .font(.caption)
-                                .fontWeight(.bold)
+                                .font(.caption.weight(.bold))
                                 .lineLimit(2)
+                                .minimumScaleFactor(0.85)
                                 .foregroundStyle(meal.imageData != nil ? .white : .primary)
                             if let subtitle {
                                 Text(subtitle)
-                                    .font(.system(size: 9))
+                                    .font(.caption2)
                                     .foregroundStyle(meal.imageData != nil ? .white.opacity(0.8) : .secondary)
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
                             }
                         }
                         .padding(8)

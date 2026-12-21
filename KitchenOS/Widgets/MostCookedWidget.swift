@@ -75,7 +75,7 @@ struct MostCookedWidget: View {
                 .font(size == .small ? .subheadline.weight(.semibold) : .headline)
                 .lineLimit(size == .small ? 1 : 2) // Tighter constraints for small widgets
                 
-            Text("Cooked \(recipe.timesCooked) times")
+            Text(recipe.timesCooked == 1 ? "Cooked once" : "Cooked \(recipe.timesCooked) times")
                 .font(size == .small ? .caption2 : .caption)
                 .foregroundStyle(.secondary)
         }

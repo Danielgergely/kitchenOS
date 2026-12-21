@@ -22,12 +22,13 @@ struct BookActionButton: View {
         } else {
             Button(action: onTap) {
                 label
-                    .font(.caption.bold())
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
-                    .background(Color.accentColor.opacity(isEnabled ? 0.15 : 0.06))
-                    .clipShape(Capsule())
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
             .disabled(!isEnabled)
         }
     }

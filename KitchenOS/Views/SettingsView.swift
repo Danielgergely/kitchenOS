@@ -19,6 +19,8 @@ struct SettingsView: View {
     #endif
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    private let pantry = PantryService.shared
     @Query private var allRecipes: [Recipe]
     @Query private var allBooks: [RecipeBook]
 
@@ -44,13 +46,19 @@ struct SettingsView: View {
                 // there's no separate login needed, just like in the Notes or Calendar apps.
                 // What the user controls is whether iCloud sync is active or not.
                 Section(
-                    header: Text("iCloud Account"),
+                    header: Text("iCloud & Sharing"),
                     footer: iCloudFooter
                 ) {
-                    HStack {
-                        Label("Status", systemImage: "person.icloud")
-                        Spacer()
+                    LabeledContent {
                         iCloudStatusBadge
+                    } label: {
+                        Label("iCloud", systemImage: "person.icloud")
+                    }
+
+                    LabeledContent {
+                        Text(sharedPlanStatus).foregroundStyle(.secondary)
+                    } label: {
+                        Label("Shared Meal Plan", systemImage: "person.2")
                     }
 
                     if sharing.iCloudStatus == .noAccount || sharing.iCloudStatus == .restricted {
@@ -75,68 +83,24 @@ struct SettingsView: View {
                     }
                 }
 
-                // --- AI ENGINE SECTION ---
-                Section(header: Text("AI Engine"), footer: aiEngineFooter) {
-                    Picker(selection: $aiProviderRaw) {
-                        ForEach(AIProvider.allCases.filter(\.isAvailable)) { provider in
-                            Text(provider.displayName).tag(provider.rawValue)
-                        }
-                    } label: {
-                        Label("Provider", systemImage: "cpu")
-                    }
+                aiEngineSection
 
-                    if aiProviderRaw == AIProvider.automatic.rawValue {
-                        HStack {
-                            Label("Apple Intelligence", systemImage: "apple.intelligence")
-                            Spacer()
-                            if let reason = OnDeviceModel.unavailableReason {
-                                Text(reason).foregroundStyle(.secondary)
-                            } else {
-                                Label("Available", systemImage: "checkmark.circle.fill")
-                                    .foregroundStyle(.green)
-                                    .labelStyle(.titleAndIcon)
-                            }
-                        }
+                // --- PANTRY SECTION ---
+                Section {
+                    Toggle(isOn: Binding(get: { pantry.addsCheckedItemsToPantry }, set: { pantry.addsCheckedItemsToPantry = $0 })) {
+                        Label("Add Bought Items", systemImage: "cart.badge.plus")
                     }
-
-                    if aiProviderRaw != AIProvider.gemini.rawValue {
-                        HStack {
-                            Label("Server", systemImage: "desktopcomputer")
-                            Spacer()
-                            TextField(aiProviderRaw == AIProvider.automatic.rawValue ? "Optional" : "http://100.x.y.z:11434", text: $ollamaServerURL)
-                                .keyboardType(.URL)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .multilineTextAlignment(.trailing)
-                                .foregroundStyle(.secondary)
-                        }
-                        HStack {
-                            Label("Model", systemImage: "shippingbox")
-                            Spacer()
-                            TextField(OllamaSettings.defaultModel, text: $ollamaModel)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .multilineTextAlignment(.trailing)
-                                .foregroundStyle(.secondary)
-                        }
-                        Button {
-                            Task { await testOllamaConnection() }
-                        } label: {
-                            HStack {
-                                Label("Test Connection", systemImage: "antenna.radiowaves.left.and.right")
-                                Spacer()
-                                connectionStatusView
-                            }
-                        }
-                        .disabled(connectionStatus == .checking)
+                    Toggle(isOn: Binding(
+                        get: { pantry.expiryRemindersEnabled },
+                        set: { enabled in Task { await pantry.setExpiryReminders(enabled, in: modelContext) } }
+                    )) {
+                        Label("Expiry Reminders", systemImage: "bell.badge")
                     }
-
-                    if MealOSAPIClient.isAvailable && aiProviderRaw != AIProvider.local.rawValue {
-                        cloudQuotaRows
-                    }
+                } header: {
+                    Text("Pantry")
+                } footer: {
+                    Text("Checked-off shopping items go into the pantry. Expiry reminders send a morning notification listing what expires tomorrow.")
                 }
-                .onChange(of: ollamaServerURL) { connectionStatus = nil }
-                .onChange(of: ollamaModel) { connectionStatus = nil }
 
                 // --- RECIPE EXTRACTION SECTION ---
                 Section(
@@ -153,19 +117,35 @@ struct SettingsView: View {
                 }
 
                 // --- INTEGRATIONS SECTION ---
-                Section(header: Text("Integrations")) {
-                    HStack {
-                        Image(systemName: "list.bullet.rectangle.portrait")
-                            .foregroundStyle(.blue)
-                        Text("Reminders List")
-                        Spacer()
+                Section {
+                    LabeledContent {
                         TextField("List Name", text: $remindersListName)
                             .multilineTextAlignment(.trailing)
-                            .foregroundStyle(.secondary)
+                    } label: {
+                        Label("List", systemImage: "list.bullet.rectangle.portrait")
                     }
+                } header: {
+                    Text("Reminders")
+                } footer: {
+                    Text("The shopping list is sent to this list in the Reminders app.")
                 }
 
                 RestorePurchasesSection()
+
+                // --- ABOUT SECTION ---
+                Section("About") {
+                    LabeledContent("Version", value: appVersion)
+                    if let privacy = URL(string: "https://gracelabs.dev/mealos/privacy") {
+                        Link(destination: privacy) {
+                            Label("Privacy Policy", systemImage: "hand.raised")
+                        }
+                    }
+                    if let support = URL(string: "https://gracelabs.dev/mealos/support") {
+                        Link(destination: support) {
+                            Label("Support", systemImage: "questionmark.circle")
+                        }
+                    }
+                }
 
                 // --- DEVELOPER SECTION (debug builds only) ---
                 #if DEBUG
@@ -185,6 +165,12 @@ struct SettingsView: View {
                 #endif
             }
             .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .task { await loadCloudQuota() }
             #if DEBUG
             .onAppear {
@@ -219,6 +205,88 @@ struct SettingsView: View {
             }
             #endif
         }
+    }
+
+    @ViewBuilder
+    private var aiEngineSection: some View {
+        // --- AI ENGINE SECTION ---
+        Section(header: Text("AI Engine"), footer: aiEngineFooter) {
+            Picker(selection: $aiProviderRaw) {
+                ForEach(AIProvider.allCases.filter(\.isAvailable)) { provider in
+                    Text(provider.displayName).tag(provider.rawValue)
+                }
+            } label: {
+                Label("Provider", systemImage: "cpu")
+            }
+
+            if aiProviderRaw == AIProvider.automatic.rawValue {
+                LabeledContent {
+                    if let reason = OnDeviceModel.unavailableReason {
+                        Text(reason).foregroundStyle(.secondary)
+                    } else {
+                        Label("Available", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .labelStyle(.titleAndIcon)
+                    }
+                } label: {
+                    Label("Apple Intelligence", systemImage: "apple.intelligence")
+                }
+            }
+
+            if aiProviderRaw != AIProvider.gemini.rawValue {
+                LabeledContent {
+                    TextField("Server", text: $ollamaServerURL, prompt: Text(serverPrompt))
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .multilineTextAlignment(.trailing)
+                } label: {
+                    Label("Server", systemImage: "desktopcomputer")
+                }
+                LabeledContent {
+                    TextField("Model", text: $ollamaModel, prompt: Text(OllamaSettings.defaultModel))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .multilineTextAlignment(.trailing)
+                } label: {
+                    Label("Model", systemImage: "shippingbox")
+                }
+                Button {
+                    Task { await testOllamaConnection() }
+                } label: {
+                    LabeledContent {
+                        connectionStatusView
+                    } label: {
+                        Label("Test Connection", systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                }
+                .tint(.primary)
+                .disabled(connectionStatus == .checking)
+            }
+
+            if MealOSAPIClient.isAvailable && aiProviderRaw != AIProvider.local.rawValue {
+                cloudQuotaRows
+            }
+        }
+        .onChange(of: ollamaServerURL) { connectionStatus = nil }
+        .onChange(of: ollamaModel) { connectionStatus = nil }
+    }
+
+    private var serverPrompt: String {
+        aiProviderRaw == AIProvider.automatic.rawValue ? "Optional" : "http://100.x.y.z:11434"
+    }
+
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "–"
+        let build = info?["CFBundleVersion"] as? String ?? "–"
+        return "\(version) (\(build))"
+    }
+
+    private var sharedPlanStatus: String {
+        if sharing.ownsSharedPlan { return "Shared by you" }
+        if sharing.isInSharedPlan { return "Joined" }
+        return "Not shared"
     }
 
     // MARK: - Admin
