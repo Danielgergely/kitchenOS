@@ -6,35 +6,24 @@
 //
 import Foundation
 
+/// Values from Config.xcconfig via Info.plist. A missing or empty value comes back
+/// empty/nil, and the feature that needs it is hidden or reports an error.
 struct Secrets {
-    static var googleApiKey: String {
-        // This looks into the Info.plist row you just created
-        guard let key = Bundle.main.object(forInfoDictionaryKey: "GOOGLE_API_KEY") as? String else {
-            fatalError("ApiKey not found in Info.plist. Check your .xcconfig mapping!")
-        }
-        return key
+    private static func value(_ key: String) -> String? {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: key) as? String else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // An unset xcconfig variable can arrive as an empty string or as the literal "$(KEY)".
+        return trimmed.isEmpty || trimmed.hasPrefix("$(") ? nil : trimmed
     }
-    // supabase stuff
-    static var supabaseURL: URL {
-        guard let domainString = Bundle.main.object(forInfoDictionaryKey: "SUPABASE_URL") as? String,
-              // Manually prepend the https:// here!
-              let url = URL(string: "https://\(domainString)") else {
-            fatalError("Supabase URL not found or invalid in Info.plist.")
-        }
-        return url
+
+    static var googleApiKey: String { value("GOOGLE_API_KEY") ?? "" }
+
+    static var supabaseURL: URL? {
+        value("SUPABASE_URL").flatMap { URL(string: "https://\($0)") }
     }
-    
-    static var supabasePublishableKey: String {
-        guard let key = Bundle.main.object(forInfoDictionaryKey: "SUPABASE_PUBLISHABLE_KEY") as? String else {
-            fatalError("Supabase Publishable Key not found in Info.plist.")
-        }
-        return key
-    }
-    
-    static var adminPassword: String {
-        guard let key = Bundle.main.object(forInfoDictionaryKey: "ADMIN_PASSWORD") as? String else {
-            fatalError("Admin Password not found in Info.plist.")
-        }
-        return key
-    }
+
+    static var supabasePublishableKey: String? { value("SUPABASE_PUBLISHABLE_KEY") }
+
+    /// nil when not configured, so admin mode can never be unlocked with an empty password.
+    static var adminPassword: String? { value("ADMIN_PASSWORD") }
 }

@@ -15,48 +15,70 @@ struct KitchenOSApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     // Use the singleton so AppDelegate's async accept() updates the same instance SwiftUI observes.
     let sharedPlanService = SharedPlanService.shared
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema(versionedSchema: SchemaV1.self)
-        // Skip CloudKit while running tests — the test host has no iCloud account,
-        // and creating a CloudKit-backed store there crashes before tests can run.
-        let env = ProcessInfo.processInfo.environment
-        let isTesting = env["XCTestConfigurationFilePath"] != nil
-            || env["XCTestBundlePath"] != nil
-            || NSClassFromString("XCTestCase") != nil
-
-        if !isTesting {
-            let cloudConfig = ModelConfiguration(
-                schema: schema,
-                isStoredInMemoryOnly: false,
-                cloudKitDatabase: .automatic
-            )
-            if let container = try? ModelContainer(for: schema, migrationPlan: MealOSMigrationPlan.self, configurations: [cloudConfig]) {
-                return container
-            }
-        }
-
-        // Fallback: a local store with no CloudKit. Keeps the app usable when iCloud
-        // is unavailable (signed-out users, restricted devices) instead of crashing.
-        let localConfig = ModelConfiguration(
-            schema: schema,
-            isStoredInMemoryOnly: isTesting,
-            cloudKitDatabase: .none
-        )
-        if let container = try? ModelContainer(for: schema, migrationPlan: MealOSMigrationPlan.self, configurations: [localConfig]) {
-            return container
-        }
-
-        // Last resort: in-memory, so the app always launches.
-        let memoryConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        return try! ModelContainer(for: schema, migrationPlan: MealOSMigrationPlan.self, configurations: [memoryConfig])
-    }()
+    let containerResult: Result<ModelContainer, Error> = makeModelContainer()
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            switch containerResult {
+            case .success(let container):
+                ContentView()
+                    .modelContainer(container)
+            case .failure(let error):
+                StoreErrorView(error: error)
+            }
         }
-        .modelContainer(sharedModelContainer)
         .environment(sharedPlanService)
+    }
+}
+
+/// Opens the library store. Never falls back to an empty in-memory store outside tests:
+/// a failure shows `StoreErrorView` instead of an app that looks like all data is gone.
+private func makeModelContainer() -> Result<ModelContainer, Error> {
+    let schema = Schema(versionedSchema: SchemaV1.self)
+    // Skip CloudKit while running tests — the test host has no iCloud account,
+    // and creating a CloudKit-backed store there crashes before tests can run.
+    let env = ProcessInfo.processInfo.environment
+    let isTesting = env["XCTestConfigurationFilePath"] != nil
+        || env["XCTestBundlePath"] != nil
+        || NSClassFromString("XCTestCase") != nil
+
+    func open(_ config: ModelConfiguration) throws -> ModelContainer {
+        try ModelContainer(for: schema, migrationPlan: MealOSMigrationPlan.self, configurations: [config])
+    }
+
+    if isTesting {
+        return Result { try open(ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)) }
+    }
+
+    do {
+        return .success(try open(ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .automatic)))
+    } catch {
+        print("❌ Opening the CloudKit store failed: \(error)")
+    }
+
+    // Same store file without CloudKit: keeps the library usable when iCloud is
+    // unavailable (signed-out users, restricted devices).
+    do {
+        return .success(try open(ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .none)))
+    } catch {
+        print("❌ Opening the local store failed: \(error)")
+        return .failure(error)
+    }
+}
+
+private struct StoreErrorView: View {
+    let error: Error
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Your library could not be opened", systemImage: "exclamationmark.triangle")
+        } description: {
+            Text("Restart the app. If this keeps happening, update it from the App Store.")
+            Text(String(describing: error))
+                .font(.footnote.monospaced())
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+        }
     }
 }
 

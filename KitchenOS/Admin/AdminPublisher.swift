@@ -61,13 +61,13 @@ class AdminPublishService {
         let jsonPath = "books/\(bookId.uuidString).json"
         
         print("☁️ Uploading JSON to Storage...")
-        let _ = try await supabase.storage.from(bucketName).upload(
+        let _ = try await requireSupabase().storage.from(bucketName).upload(
             jsonPath,
             data: jsonData,
             options: FileOptions(contentType: "application/json")
         )
         
-        let jsonDownloadUrl = try supabase.storage.from(bucketName).getPublicURL(path: jsonPath).absoluteString
+        let jsonDownloadUrl = try requireSupabase().storage.from(bucketName).getPublicURL(path: jsonPath).absoluteString
         
         // --- 4. CREATE DATABASE RECORD ---
         print("📝 Writing to Database...")
@@ -86,7 +86,7 @@ class AdminPublishService {
         )
         
         // Insert into the PostgreSQL table
-        try await supabase.from("recipe_books").insert(storeBook).execute()
+        try await requireSupabase().from("recipe_books").insert(storeBook).execute()
         
         await MainActor.run {
             book.storefrontId = bookId
@@ -103,12 +103,12 @@ class AdminPublishService {
             return ""
         }
         
-        let _ = try await supabase.storage.from(bucketName).upload(
+        let _ = try await requireSupabase().storage.from(bucketName).upload(
             path,
             data: compressedData,
             options: FileOptions(contentType: "image/jpeg")
         )
         
-        return try supabase.storage.from(bucketName).getPublicURL(path: path).absoluteString
+        return try requireSupabase().storage.from(bucketName).getPublicURL(path: path).absoluteString
     }
 }

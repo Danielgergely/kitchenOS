@@ -19,7 +19,7 @@ class RecipeStoreService {
         // 2. Select all columns
         // 3. Filter where is_published == true
         // 4. Decode directly into our Swift array
-        let books: [StoreRecipeBook] = try await supabase
+        let books: [StoreRecipeBook] = try await requireSupabase()
             .from("recipe_books")
             .select()
             .eq("is_published", value: true)

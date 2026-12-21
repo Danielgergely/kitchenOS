@@ -189,7 +189,7 @@ struct SettingsView: View {
                     dummyAdminToggle = isAdminMode
                 }
                 Button("Verify") {
-                    if adminPasswordInput == Secrets.adminPassword {
+                    if let password = Secrets.adminPassword, adminPasswordInput == password {
                         isAdminMode = true
                         dummyAdminToggle = true
                     }
