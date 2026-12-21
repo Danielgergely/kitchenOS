@@ -13,7 +13,7 @@ struct RecommendationContext {
     var includedIngredients: String = ""
 }
 
-struct LibraryRecommendationResult: Codable {
+nonisolated struct LibraryRecommendationResult: Codable, Sendable {
     let recipeId: UUID
     let reason: String
 }

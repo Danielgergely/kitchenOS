@@ -4,7 +4,7 @@
 //
 //  Created by Daniel Gergely on 3/7/26.
 //
-struct ExtractedRecipe: Codable {
+nonisolated struct ExtractedRecipe: Codable, Sendable {
     let title: String?
     let summary: String?
     let instructions: String?
