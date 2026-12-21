@@ -163,6 +163,7 @@ Body cap 512 KB. The server builds the prompt (same wording as `AIService.recomm
   },
   "upcomingMeals": ["Lasagne"],          // displayTitle of upcoming planned meals
   "pastMeals": ["Pizza"],                // displayTitle of recent meals
+  "householdHints": ["The household liked: Lasagne"],  // optional, ≤ 12 × 400 chars; tastes from 👍/👎 votes, no names
   "recipes": [ { "id": "<UUID string>", "title": "…", "type": "Main Dish", "totalMinutes": 45, "summary": "…" } ]
 }
 ```

@@ -88,6 +88,7 @@ export interface RecommendInput {
   };
   upcomingMeals: string[];
   pastMeals: string[];
+  householdHints?: string[];
   recipes: { id: string; title: string; type: string; totalMinutes: number; summary: string }[];
 }
 
@@ -119,6 +120,7 @@ ${i.context.includedIngredients ? `- MUST INCLUDE: ${i.context.includedIngredien
 CONTEXT:
 - UPCOMING MEALS (DO NOT RECOMMEND): ${list(i.upcomingMeals, "None")}
 - RECENTLY EATEN: ${list(i.pastMeals, "No history")}
+${(i.householdHints ?? []).map((h) => `- ${h}`).join("\n")}
 
 CRITICAL INSTRUCTION: Analyze the "RECENTLY EATEN" list. Do not recommend a meal they just had a few days ago unless the "Must Include" specifically overrides it. Aim to provide variety while respecting their taste profile.
 
