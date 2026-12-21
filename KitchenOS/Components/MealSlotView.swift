@@ -72,8 +72,10 @@ struct MealSlotView: View {
     private var columnBody: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.uppercased())
-                .font(.system(size: 10, weight: .bold))
+                .font(.caption2.bold())
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             
             ZStack(alignment: .topTrailing) {
                 
@@ -96,7 +98,7 @@ struct MealSlotView: View {
                                     .fill(safeCookingType == .homeCooked ? Color.blue.opacity(0.1) : safeCookingType.color.opacity(0.2))
                                 if safeCookingType != .homeCooked {
                                     Image(systemName: safeCookingType.icon)
-                                        .font(.system(size: 32, weight: .bold))
+                                        .font(.largeTitle.bold())
                                         .foregroundStyle(.white.opacity(0.8))
                                 }
                             }
@@ -110,9 +112,9 @@ struct MealSlotView: View {
                     if let meal {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(meal.displayTitle)
-                                .font(.caption)
-                                .fontWeight(.bold)
+                                .font(.caption.weight(.bold))
                                 .lineLimit(2)
+                                .minimumScaleFactor(0.85)
                                 .foregroundStyle(hasImage(meal) ? .white : .primary)
                             
                             // Rating
@@ -142,7 +144,9 @@ struct MealSlotView: View {
                                     }
                                 }
                             }
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.caption2.weight(.medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .foregroundStyle(hasImage(meal) ? .white.opacity(0.9) : .secondary)
                         }
                         .padding(8)

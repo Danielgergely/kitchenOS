@@ -24,6 +24,7 @@ struct LeftoversPanel: View {
     @State private var packSizeKey: PackSizeTarget?
     /// Bumped when a pack size changes; overrides live in UserDefaults, which SwiftUI doesn't observe.
     @State private var packSizeVersion = 0
+    @State private var listHeight: CGFloat = 0
 
     var body: some View {
         let report = makeReport()
@@ -31,6 +32,7 @@ struct LeftoversPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 header(report)
                 if isExpanded {
+                    // The list is as tall as its rows up to a cap; a bare ScrollView would take the cap.
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(report.leftovers) { leftover in
@@ -38,9 +40,10 @@ struct LeftoversPanel: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                     }
-                    .frame(maxHeight: 220)
-                    .fixedSize(horizontal: false, vertical: report.leftovers.count <= 2)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(height: listHeight > 0 ? min(listHeight, 220) : nil)
                 }
             }
             .padding(.horizontal, 16)
