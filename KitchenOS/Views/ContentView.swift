@@ -89,7 +89,7 @@ struct ContentView: View {
                     case .store:
                         RecipeStoreView()
                     case .pantry:
-                        ContentUnavailableView("Pantry", systemImage: "cabinet", description: Text("Coming soon"))
+                        PantryView()
                     }
                 } else {
                     Text("Please select an item from the sidebar")
