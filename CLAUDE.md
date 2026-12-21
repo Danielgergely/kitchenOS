@@ -57,14 +57,16 @@ exactly as before. Set `KITCHENOS_ENABLE_CLOUDKIT=1` in the scheme to opt back i
 
 **Services pattern:** All services are `@Observable` singletons accessed via `.shared`. They are injected into the SwiftUI environment in `KitchenOSApp` and consumed with `@Environment(ServiceType.self)`.
 
-**External integrations:** API keys live in `KitchenOS/Config.xcconfig` (not checked in to version control) and are surfaced through `ConfigService`/`Secrets`. The app uses Google Gemini via `AIService` (recipe extraction from images/URLs, and library recommendations) and Supabase (recipe store, `RecipeStoreService` + `AdminPublishService`).
+**External integrations:** No AI key or admin password ships in the app. Cloud AI ("MealOS Cloud": recipe extraction, recommendations, receipt parsing) and store publishing go through the `worker/` Cloudflare Worker via `MealOSAPIClient` (App Attest-signed, serialised requests; contracts in `worker/API.md`; monthly free quotas, `429 quota_exceeded` → fall back to the device). Only the Supabase URL + publishable key (store listing, `RecipeStoreService`) remain in `Config.xcconfig` → `Secrets`. Admin publishing (`AdminPublishService`) exists only in DEBUG builds and uses an admin token stored in the Keychain.
+
+Simulator / debug: App Attest isn't available, so DEBUG simulator builds send the Worker's dev bypass from the `MEALOS_DEV_BYPASS` env var (or the same UserDefaults key, set with `xcrun simctl spawn booted defaults write com.danielgergely.KitchenOS MEALOS_DEV_BYPASS …`). Never commit the token. `LiveWorkerTests` runs only when `TEST_RUNNER_MEALOS_DEV_BYPASS` is set and spends real quota.
 
 URL recipe import tries `RecipeJSONLDExtractor` (schema.org JSON-LD, free and on-device) first and only falls back to a model when a page has no structured data. Text import (`TextImportSheet`: paste, or a .txt/.md/.rtf/.html file — how Apple Notes recipes get in, since Notes has no API) goes through `AIService.extractRecipeFromText` and the same provider chain as photos, minus OCR. `RecipeLanguage` (Settings → Recipe Language) decides the language the model writes the extracted recipe in.
 
 `AIProvider` (Settings → AI Engine) picks what `AIService` uses for extraction and recommendations:
-- `.automatic` (default, free): photos go through `TextRecognizer` (Vision OCR), then `OnDeviceModel` (Apple Foundation Models, only where Apple Intelligence is available), then the Mac if `OllamaSettings.isConfigured`, then `RecipeTextParser` (plain rules, works everywhere). Recommendations use the Mac if configured, else `RuleBasedRecommender`.
+- `.automatic` (default): photos go through `TextRecognizer` (Vision OCR), then `OnDeviceModel` (Apple Foundation Models, only where Apple Intelligence is available), then the Mac if `OllamaSettings.isConfigured`, then MealOS Cloud while quota lasts, then `RecipeTextParser` (plain rules, works everywhere). Recommendations use the Mac if configured, then MealOS Cloud, else `RuleBasedRecommender`.
 - `.local`: always `OllamaClient` — an Ollama server, typically the owner's Mac reached over Tailscale. Requests send a JSON schema as `format` and `think: false` (thinking models otherwise take minutes). Don't use a `"null"`-only schema type; Ollama generates forever — omit the field instead.
-- `.gemini`: the original paid path.
+- `.gemini` (shown as "MealOS Cloud"; raw value kept for stored settings): always the Worker; on quota/connectivity failure it falls back to the device and `AIService.takeCloudNotice()` tells the UI.
 
 ## SourceKit False Positives
 
