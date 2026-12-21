@@ -14,6 +14,7 @@ struct RecipeDetailView: View {
     let recipe: Recipe
     
     @State private var isShowingEditSheet = false
+    @State private var deleteWhenGone = false
     @State private var isIngredientsExpanded: Bool = true
     @State private var animatingIngredientId: UUID? = nil
     
@@ -198,8 +199,14 @@ struct RecipeDetailView: View {
         }
         .sheet(isPresented: $isShowingEditSheet) {
             RecipeEditorSheet(recipeToEdit: recipe) {
+                deleteWhenGone = true
                 dismiss()
             }
+        }
+        .onDisappear {
+            guard deleteWhenGone else { return }
+            RecipeDeletion.delete(recipe, in: modelContext)
+            try? RecipeDeletion.save(modelContext)
         }
         .sheet(item: $exportFile) { file in
             ShareSheet(activityItems: [file.url])

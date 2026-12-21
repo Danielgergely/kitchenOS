@@ -26,7 +26,6 @@ struct RecipeBookEditorSheet: View {
     
     // delete stuff
     @State private var showingDeleteConfirmation = false
-    @State private var deleteError: String?
     var onDelete: (() -> Void)? = nil
     
     // publish stuff
@@ -165,14 +164,6 @@ struct RecipeBookEditorSheet: View {
                 }
                 Button("Cancel", role: .cancel) { }
             }
-            .alert("Could not delete", isPresented: Binding(
-                get: { deleteError != nil },
-                set: { if !$0 { deleteError = nil } }
-            )) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text(deleteError ?? "")
-            }
             .alert("Delete Cookbook?", isPresented: $showingDeleteConfirmation) {
                 Button("Delete", role: .destructive) {
                     deleteBook()
@@ -220,15 +211,9 @@ struct RecipeBookEditorSheet: View {
         dismiss()
     }
     
+    /// The caller deletes once its own view is gone: deleting while a detail view is still
+    /// on screen traps when it reads a faulted attribute (e.g. the cover) of the deleted model.
     func deleteBook() {
-        guard let book = bookToEdit else { return dismiss() }
-        RecipeDeletion.delete(book, in: modelContext)
-        do {
-            try RecipeDeletion.save(modelContext)
-        } catch {
-            deleteError = error.localizedDescription
-            return
-        }
         onDelete?()
         dismiss()
     }

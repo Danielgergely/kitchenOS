@@ -14,6 +14,7 @@ struct RecipeBookDetailView: View {
     @Bindable var book: RecipeBook
     
     @State private var isShowingEditSheet = false
+    @State private var deleteWhenGone = false
     @State private var isShowingAddRecipeSheet = false
     @State private var exportFile: ExportFile?
     
@@ -145,8 +146,14 @@ struct RecipeBookDetailView: View {
         }
         .sheet(isPresented: $isShowingEditSheet) {
             RecipeBookEditorSheet(bookToEdit: book) {
+                deleteWhenGone = true
                 dismiss()
             }
+        }
+        .onDisappear {
+            guard deleteWhenGone else { return }
+            RecipeDeletion.delete(book, in: modelContext)
+            try? RecipeDeletion.save(modelContext)
         }
         .sheet(item: $exportFile) { file in
             ShareSheet(activityItems: [file.url])

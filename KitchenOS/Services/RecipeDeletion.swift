@@ -29,6 +29,7 @@ enum RecipeDeletion {
         do {
             try context.save()
         } catch {
+            print("❌ Delete failed, rolled back: \(error)")
             context.rollback()
             throw error
         }
