@@ -212,6 +212,7 @@ describe("POST /v1/store/download", () => {
   const supabase = (row: object | null, signed: Record<string, string | null> = {}) =>
     vi.fn(async (url: string) => {
       if (url.includes("/rest/v1/recipe_books")) return new Response(JSON.stringify(row ? [row] : []));
+      if (url.includes("/object/public/")) return new Response(null, { status: url.includes(ID.toUpperCase()) ? 200 : 400 });
       const m = url.match(/object\/sign\/([^/]+)\//);
       if (m) {
         const s = signed[m[1]];
@@ -224,7 +225,8 @@ describe("POST /v1/store/download", () => {
 
   it("free book without service key returns the public URL derived from the id", async () => {
     const r = await handle(req("/v1/store/download", { bookId: ID }, DEV), testEnv(), { fetch: supabase({ ...paid, price: 0 }) });
-    expect(await r.json()).toMatchObject({ url: `https://proj.supabase.co/storage/v1/object/public/store_assets/books/${ID}.json` });
+    // Legacy uploads use the uppercase uuid.
+    expect(await r.json()).toMatchObject({ url: `https://proj.supabase.co/storage/v1/object/public/store_assets/books/${ID.toUpperCase()}.json` });
   });
 
   it("paid book needs a transaction", async () => {

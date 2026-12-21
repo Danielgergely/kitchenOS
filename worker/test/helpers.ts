@@ -1,3 +1,4 @@
+import { createSign } from "node:crypto";
 // Test-only X.509 / JWS / App Attest builders using WebCrypto, so tests run on generated certs.
 import { encodeCbor } from "../src/cbor";
 import { Env } from "../src/env";
@@ -183,10 +184,13 @@ export async function buildAssertion(keys: CryptoKeyPair, clientData: string, co
   const c = new Uint8Array(4);
   new DataView(c.buffer).setUint32(0, counter);
   const authData = concat(await sha256(appId), new Uint8Array([0x40]), c);
-  const raw = new Uint8Array(
-    await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, concat(authData, await sha256(clientData))),
-  );
-  return b64encode(encodeCbor({ signature: rawToDerSig(raw), authenticatorData: authData }));
+  // Independent of the implementation: node:crypto signs SHA256(nonce) and emits a DER signature, like Apple.
+  const nonce = await sha256(concat(authData, await sha256(clientData)));
+  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", keys.privateKey));
+  const signer = createSign("SHA256");
+  signer.update(nonce);
+  const der = new Uint8Array(signer.sign({ key: pkcs8, format: "der", type: "pkcs8" }));
+  return b64encode(encodeCbor({ signature: der, authenticatorData: authData }));
 }
 
 // --- Fake env ---

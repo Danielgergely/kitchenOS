@@ -45,6 +45,10 @@ Needed by: `/v1/recipe/extract`, `/v1/recommend`, `/v1/receipt/parse`, `/v1/stor
 
 Store `keyId` in the Keychain. If a request returns `401 unknown_device` (e.g. the server lost the key), generate a new key and register again. If `generateKey`/`attestKey` throws `DCError.serverUnavailable`, retry later; `DCError.invalidKey` → new key.
 
+App setup: add the **App Attest** capability (entitlement `com.apple.developer.devicecheck.appattest-environment`;
+`development` for debug builds, `production` for TestFlight/App Store). Check `DCAppAttestService.shared.isSupported`
+first; when it is false (simulator, some old devices) use the dev bypass in debug builds or the on-device path.
+
 ### Every authenticated request
 
 Headers:
@@ -121,6 +125,7 @@ Body cap 10 MB.
 ```
 
 - `source: "url"`: send the page **HTML** in `text` (only when JSON-LD extraction failed on device); `imageUrl` may be returned (og:image).
+  If the HTML is longer than 400 000 characters, send `WebPageText.readableText(fromHTML:)` instead (keep its `og:image:` line).
 - `source: "photo"`: send `imageBase64` (best) and/or the OCR text in `text`. `imageUrl` is always `null`.
 - `source: "text"`: pasted / Notes text. `imageUrl` is always `null`.
 
@@ -206,7 +211,8 @@ Body cap 32 KB. Device auth required; no quota.
 
 For paid books the server verifies the JWS (Apple Root CA G3 chain, Apple marker OIDs, ES256), then checks
 `bundleId == com.danielgergely.KitchenOS`, `productId == recipe_books.storekit_id`, no `revocationDate`.
-Sandbox/TestFlight transactions are accepted. After `Product.purchase()` use the `VerificationResult`'s
+Sandbox/TestFlight transactions are accepted. Transactions from an Xcode `.storekit` configuration file are
+signed by a local Xcode certificate and get `403 purchase_invalid`: test paid books with a Sandbox account or TestFlight. After `Product.purchase()` use the `VerificationResult`'s
 `jwsRepresentation`; for restore use `Transaction.currentEntitlements` / `Transaction.latest(for:)`.
 
 Response (200):

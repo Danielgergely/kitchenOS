@@ -27,7 +27,7 @@ function headers(key: string, extra: Record<string, string> = {}) {
 export async function fetchBook(env: Env, id: string, f: typeof fetch = fetch): Promise<BookRow | null> {
   const key = env.SUPABASE_SERVICE_KEY || env.SUPABASE_PUBLISHABLE_KEY;
   if (!key) throw new HttpError(503, "not_configured", "Store is not configured");
-  const res = await f(`${base(env)}/rest/v1/recipe_books?id=eq.${id}&select=id,title,price,storekit_id,is_published`, {
+  const res = await f(`${base(env)}/rest/v1/recipe_books?id=in.(${id.toLowerCase()},${id.toUpperCase()})&select=id,title,price,storekit_id,is_published`, {
     headers: headers(key),
   });
   if (!res.ok) throw new HttpError(502, "store_unavailable", "Store database error");
@@ -74,4 +74,10 @@ export async function insertBook(env: Env, row: Record<string, unknown>, f: type
   if (!res.ok) throw new HttpError(502, "store_unavailable", `Insert failed (${res.status})`);
   const rows = (await res.json()) as unknown[];
   return rows[0];
+}
+
+/** True if a public object exists (HEAD). */
+export async function publicExists(url: string, f: typeof fetch = fetch): Promise<boolean> {
+  const res = await f(url, { method: "HEAD" });
+  return res.ok;
 }

@@ -58,15 +58,15 @@ plan and model names are logged; never keys, bodies or device ids).
 
 ## What Daniel must do
 
-1. **Supabase project doesn't resolve.** On 21 Dec 2026 the `SUPABASE_URL` host from Config.xcconfig had no DNS
-   record, so the store endpoints return `502 store_unavailable` (the app's Recipe Store is affected the same
+1. **Supabase project doesn't resolve.** On 21 Dec 2026 the `SUPABASE_URL` host from Config.xcconfig is NXDOMAIN on public DNS (1.1.1.1, 8.8.8.8)
+   so the store endpoints return `502 store_unavailable` (the app's Recipe Store is affected the same
    way). Restore/unpause the project, or update the URL: `… | npx wrangler secret put SUPABASE_URL`.
 2. **Set `SUPABASE_SERVICE_KEY`** (see above). Without it, paid downloads and `/v1/admin/publish` return
    `503 not_configured`; free downloads fall back to the public URL.
 3. **Close the free-download hole in Supabase** (the Worker alone can't):
    - Create a **private** bucket `store_books`. Move every paid book's `store_assets/books/<id>.json` there
-     (same path), then delete it from `store_assets`. The Worker signs `store_books/books/<id>.json` first and
-     falls back to `store_assets/books/<id>.json`.
+     (same file name; the old app wrote the id in UPPERCASE, keep it as is), then delete it from `store_assets`.
+     The Worker tries `store_books/books/<id>.json` (lower, then upper case) and falls back to `store_assets`.
    - Set `json_download_url = null` on paid rows.
    - RLS: the app publishes with the publishable key today, so anonymous insert/upload must be open. Restrict
      `recipe_books` to `select` for `anon` (where `is_published`), and remove anon `insert`/`update` on the
@@ -86,6 +86,10 @@ plan and model names are logged; never keys, bodies or device ids).
 
 - KV is eventually consistent and not atomic: the assertion counter and quotas are best-effort (parallel
   requests from one device can be counted once). The app serialises requests per device.
+- KV writes: every authenticated request writes the device record once, and every attest challenge writes
+  once. The Workers Free plan allows about 1,000 KV writes a day; past that, writes fail, which is logged
+  (`kv_write_failed`) but not surfaced, so quotas silently stop counting. Check the plan before launch
+  (Workers Paid: 1M writes a month included).
 - Quotas are per App Attest key. Deleting and reinstalling the app creates a new key and a fresh free quota.
   DeviceCheck's two per-device bits could close this later.
 - Plus is accepted from any device holding a valid subscription JWS; binding it to `appAccountToken` or the

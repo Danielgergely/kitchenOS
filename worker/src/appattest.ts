@@ -122,7 +122,7 @@ export async function verifyAttestation(
 
 /**
  * Verifies an assertion over clientData. Returns the new counter; the caller
- * must store it. Signature is DER ECDSA over SHA256(authData || clientDataHash).
+ * must store it. Signature is DER ECDSA-SHA256 over nonce = SHA256(authData || clientDataHash).
  */
 export async function verifyAssertion(
   assertionB64: string,
@@ -152,8 +152,9 @@ export async function verifyAssertion(
   } catch {
     throw new AttestError("bad signature encoding");
   }
-  const clientDataHash = await sha256(clientData);
-  const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, raw, concat(authData, clientDataHash));
+  // Apple signs the nonce itself, so the ECDSA digest is SHA256(nonce).
+  const nonce = await sha256(concat(authData, await sha256(clientData)));
+  const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, raw, nonce);
   if (!ok) throw new AttestError("signature mismatch");
   const ad = parseAuthData(authData, false);
   if (!bytesEqual(ad.rpIdHash, await sha256(appId))) throw new AttestError("rpIdHash mismatch");

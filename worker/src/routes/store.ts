@@ -2,7 +2,7 @@ import { DeviceContext } from "../device";
 import { Env } from "../env";
 import { HttpError, str, UUID_RE } from "../http";
 import { JwsError, verifyAppleJws } from "../jws";
-import { fetchBook, publicUrl, signedUrl } from "../supabase";
+import { fetchBook, publicExists, publicUrl, signedUrl } from "../supabase";
 import type { Deps } from "./ai";
 
 const URL_TTL_S = 300;
@@ -33,16 +33,24 @@ export async function storeDownload(body: any, env: Env, ctx: DeviceContext, dep
     transactionId = p.transactionId;
   }
 
-  // Paths come from the id only, never from a URL stored in the row.
-  const path = `books/${bookId}.json`;
+  // Paths come from the id only, never from a URL stored in the row. The old app uploaded
+  // books/<UPPERCASE uuid>.json (Swift uuidString); storage keys are case-sensitive.
+  const paths = [`books/${bookId}.json`, `books/${bookId.toUpperCase()}.json`];
   const expiresAt = new Date(ctx.now.getTime() + URL_TTL_S * 1000).toISOString();
   if (!env.SUPABASE_SERVICE_KEY) {
     if (book.price > 0) throw new HttpError(503, "not_configured", "Paid downloads need the store service key");
-    return { bookId, url: publicUrl(env, env.STORE_PUBLIC_BUCKET, path), expiresAt: null };
+    for (const path of paths) {
+      const url = publicUrl(env, env.STORE_PUBLIC_BUCKET, path);
+      if (await publicExists(url, deps.fetch)) return { bookId, url, expiresAt: null };
+    }
+    throw new HttpError(404, "book_file_missing", "Book file not found in storage");
   }
-  const url =
-    (await signedUrl(env, env.STORE_PRIVATE_BUCKET, path, URL_TTL_S, deps.fetch)) ??
-    (await signedUrl(env, env.STORE_PUBLIC_BUCKET, path, URL_TTL_S, deps.fetch));
+  let url: string | null = null;
+  for (const bucket of [env.STORE_PRIVATE_BUCKET, env.STORE_PUBLIC_BUCKET]) {
+    for (const path of paths) {
+      url ??= await signedUrl(env, bucket, path, URL_TTL_S, deps.fetch);
+    }
+  }
   if (!url) throw new HttpError(404, "book_file_missing", "Book file not found in storage");
   return { bookId, url, expiresAt, ...(transactionId ? { transactionId } : {}) };
 }
