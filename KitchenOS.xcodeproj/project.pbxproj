@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		01140F182F52576C00AF1A43 /* GoogleGenerativeAI in Frameworks */ = {isa = PBXBuildFile; productRef = 01140F172F52576C00AF1A43 /* GoogleGenerativeAI */; };
 		01622D622F6EA13D0037FD5D /* Auth in Frameworks */ = {isa = PBXBuildFile; productRef = 01622D612F6EA13D0037FD5D /* Auth */; };
 		01622D642F6EA13D0037FD5D /* Functions in Frameworks */ = {isa = PBXBuildFile; productRef = 01622D632F6EA13D0037FD5D /* Functions */; };
 		01622D662F6EA13D0037FD5D /* PostgREST in Frameworks */ = {isa = PBXBuildFile; productRef = 01622D652F6EA13D0037FD5D /* PostgREST */; };
@@ -83,7 +82,6 @@
 				01622D642F6EA13D0037FD5D /* Functions in Frameworks */,
 				01622D622F6EA13D0037FD5D /* Auth in Frameworks */,
 				01622D682F6EA13D0037FD5D /* Realtime in Frameworks */,
-				01140F182F52576C00AF1A43 /* GoogleGenerativeAI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -161,7 +159,6 @@
 			);
 			name = KitchenOS;
 			packageProductDependencies = (
-				01140F172F52576C00AF1A43 /* GoogleGenerativeAI */,
 				01622D612F6EA13D0037FD5D /* Auth */,
 				01622D632F6EA13D0037FD5D /* Functions */,
 				01622D652F6EA13D0037FD5D /* PostgREST */,
@@ -252,7 +249,6 @@
 			mainGroup = 014F5F3D2F437220003FBDE4;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				01140F122F5250B900AF1A43 /* XCRemoteSwiftPackageReference "generative-ai-swift" */,
 				01622D602F6EA13D0037FD5D /* XCRemoteSwiftPackageReference "supabase-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -663,14 +659,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		01140F122F5250B900AF1A43 /* XCRemoteSwiftPackageReference "generative-ai-swift" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/google/generative-ai-swift";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.5.6;
-			};
-		};
 		01622D602F6EA13D0037FD5D /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/supabase/supabase-swift";
@@ -682,11 +670,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		01140F172F52576C00AF1A43 /* GoogleGenerativeAI */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 01140F122F5250B900AF1A43 /* XCRemoteSwiftPackageReference "generative-ai-swift" */;
-			productName = GoogleGenerativeAI;
-		};
 		01622D612F6EA13D0037FD5D /* Auth */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 01622D602F6EA13D0037FD5D /* XCRemoteSwiftPackageReference "supabase-swift" */;
