@@ -1,0 +1,30 @@
+name = "mealos-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+APP_ID = "S6BT656CHX.com.danielgergely.KitchenOS"
+BUNDLE_ID = "com.danielgergely.KitchenOS"
+GEMINI_MODELS = "gemini-2.5-flash,gemini-3-flash-preview,gemini-2.5-flash-lite"
+STORE_PUBLIC_BUCKET = "store_assets"
+STORE_PRIVATE_BUCKET = "store_books"
+PLUS_SUBSCRIPTION_GROUP_ID = "placeholder"
+APP_ATTEST_ALLOW_DEVELOPMENT = "true"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "REPLACE_ME"
+
+[[ratelimits]]
+name = "DEVICE_LIMITER"
+namespace_id = "7101"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "IP_LIMITER"
+namespace_id = "7102"
+simple = { limit = 30, period = 60 }
+
+[observability]
+enabled = true
