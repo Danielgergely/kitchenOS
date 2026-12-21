@@ -197,7 +197,9 @@ final class BookPurchaseStore {
 
         switch try await purchase(product) {
         case .success(let verification):
-            guard case .verified(let transaction) = verification else { throw BookStoreError.unverified }
+            guard case .verified(let transaction) = verification, transaction.productID == productId else {
+                throw BookStoreError.unverified
+            }
             pendingProductIds.remove(productId)
             ownedProductIds.insert(productId)
             try await deliver(transaction, jws: verification.jwsRepresentation, book: book)
