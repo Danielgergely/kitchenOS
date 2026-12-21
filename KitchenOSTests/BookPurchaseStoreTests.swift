@@ -37,6 +37,7 @@ final class BookPurchaseStoreTests: XCTestCase {
     private var downloader: MockDownloader!
     private var importer: MockImporter!
     private var store: BookPurchaseStore!
+    private var defaults: UserDefaults!
 
     private let pasta = StoreRecipeBook(
         id: UUID(), title: "Pasta Night", description: nil, author: nil, price: 3,
@@ -56,7 +57,9 @@ final class BookPurchaseStoreTests: XCTestCase {
         session.clearTransactions()
         downloader = MockDownloader()
         importer = MockImporter()
-        store = BookPurchaseStore(downloader: downloader, importer: importer)
+        defaults = UserDefaults(suiteName: "BookPurchaseStoreTests")
+        defaults.removePersistentDomain(forName: "BookPurchaseStoreTests")
+        store = BookPurchaseStore(downloader: downloader, importer: importer, defaults: defaults)
         await store.catalogDidLoad([pasta, free])
     }
 
@@ -144,6 +147,44 @@ final class BookPurchaseStoreTests: XCTestCase {
         XCTAssertEqual(importer.imported, [pasta.id])
         let pendingAfter = await unfinishedProductIds()
         XCTAssertTrue(pendingAfter.isEmpty)
+    }
+
+    func testDeviceLimitStopsAutomaticRetriesUntilExplicitDownload() async throws {
+        downloader.failure = MealOSAPIError.server(status: 403, code: "purchase_device_limit", message: "")
+        do {
+            _ = try await buyPasta()
+            XCTFail("expected the device limit")
+        } catch {
+            XCTAssertEqual(error as? BookStoreError, .deviceLimit)
+            XCTAssertEqual(error.localizedDescription, "This purchase is already used on 10 devices.")
+        }
+        XCTAssertEqual(downloader.calls.count, 1)
+        let unfinished = await unfinishedProductIds()
+        XCTAssertEqual(unfinished, ["book.pasta_night"], "kept unfinished")
+
+        // Launch / listing retries skip it, also in a new store instance (persisted).
+        await store.deliverUnfinished()
+        let relaunched = BookPurchaseStore(downloader: downloader, importer: importer, defaults: defaults)
+        await relaunched.catalogDidLoad([pasta, free])
+        XCTAssertEqual(downloader.calls.count, 1)
+
+        // Explicit Download again: still limited → same message, still no automatic retry.
+        do {
+            _ = try await store.fetchBook(pasta)
+            XCTFail("expected the device limit")
+        } catch {
+            XCTAssertEqual(error as? BookStoreError, .deviceLimit)
+        }
+        XCTAssertEqual(downloader.calls.count, 2)
+
+        // A device dropped off: the explicit download works and finishes the purchase.
+        downloader.failure = nil
+        let backup = try await store.fetchBook(pasta)
+        try await store.importBook(backup, for: pasta, overwrite: false)
+        XCTAssertEqual(importer.imported, [pasta.id])
+        XCTAssertTrue(store.deviceLimitedProductIds.isEmpty)
+        let after = await unfinishedProductIds()
+        XCTAssertTrue(after.isEmpty)
     }
 
     func testRefundRemovesOwnershipButKeepsTheBook() async throws {

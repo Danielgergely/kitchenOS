@@ -17,9 +17,11 @@ enum BookStoreError: LocalizedError, Equatable {
     case unverified
     case downloadFailed
     case notReady
+    case deviceLimit
 
     var errorDescription: String? {
         switch self {
+        case .deviceLimit: "This purchase is already used on 10 devices."
         case .productUnavailable: "This book isn't available for purchase."
         case .unverified: "The App Store couldn't verify this purchase."
         case .downloadFailed: "The book couldn't be downloaded."
@@ -95,10 +97,26 @@ final class BookPurchaseStore {
     @ObservationIgnored private var booksByProductId: [String: StoreRecipeBook] = [:]
     @ObservationIgnored private var deliveringTransactions: Set<UInt64> = []
     @ObservationIgnored private var updatesTask: Task<Void, Never>?
+    @ObservationIgnored private let defaults: UserDefaults
+    private static let deviceLimitedKey = "deviceLimitedBookProducts"
 
-    init(downloader: StoreBookDownloading, importer: StoreBookImporting? = nil) {
+    init(downloader: StoreBookDownloading, importer: StoreBookImporting? = nil, defaults: UserDefaults = .standard) {
         self.downloader = downloader
         self.importer = importer
+        self.defaults = defaults
+    }
+
+    /// Purchases the Worker refused with `purchase_device_limit`. Launch and listing retries skip them;
+    /// only an explicit Download tries again.
+    private(set) var deviceLimitedProductIds: Set<String> {
+        get { Set(defaults.stringArray(forKey: Self.deviceLimitedKey) ?? []) }
+        set { defaults.set(Array(newValue).sorted(), forKey: Self.deviceLimitedKey) }
+    }
+
+    static func isDeviceLimit(_ error: Error) -> Bool {
+        if let error = error as? BookStoreError { return error == .deviceLimit }
+        if case .server(403, "purchase_device_limit", _)? = error as? MealOSAPIError { return true }
+        return false
     }
 
     // MARK: Lifecycle
@@ -229,7 +247,14 @@ final class BookPurchaseStore {
             }
             jws = latest.jwsRepresentation
         }
-        return try await downloader.download(book, signedTransaction: jws)
+        do {
+            let backup = try await downloader.download(book, signedTransaction: jws)
+            if let productId = book.productId { deviceLimitedProductIds.remove(productId) }
+            return backup
+        } catch where Self.isDeviceLimit(error) {
+            if let productId = book.productId { deviceLimitedProductIds.insert(productId) }
+            throw BookStoreError.deviceLimit
+        }
     }
 
     /// Imports a book fetched with `fetchBook`, then finishes a purchase that was waiting for it.
@@ -275,7 +300,7 @@ final class BookPurchaseStore {
             return
         }
         ownedProductIds.insert(tx.productID)
-        guard let book = booksByProductId[tx.productID] else { return }
+        guard let book = booksByProductId[tx.productID], !deviceLimitedProductIds.contains(tx.productID) else { return }
         try? await deliver(tx, jws: result.jwsRepresentation, book: book)
     }
 
@@ -286,9 +311,17 @@ final class BookPurchaseStore {
 
         guard let importer else { throw BookStoreError.notReady }
         if !importer.isInLibrary(storeBookId: book.id) {
-            let backup = try await downloader.download(book, signedTransaction: jws)
+            let backup: TransferBackup
+            do {
+                backup = try await downloader.download(book, signedTransaction: jws)
+            } catch where Self.isDeviceLimit(error) {
+                // Left unfinished so a later Download (after another device drops off) still works.
+                deviceLimitedProductIds.insert(transaction.productID)
+                throw BookStoreError.deviceLimit
+            }
             try importer.importBook(backup, storeBookId: book.id, overwrite: false)
         }
+        deviceLimitedProductIds.remove(transaction.productID)
         await transaction.finish()
     }
 

@@ -172,7 +172,9 @@ struct RecipeStoreView: View {
                 if result == .purchased { showToast("\(book.title) Downloaded") }
             } catch {
                 // Paid for, but not delivered: the transaction stays open and Download retries it.
-                let message = store.ownedProductIds.contains(book.productId ?? "")
+                let message = BookPurchaseStore.isDeviceLimit(error)
+                    ? message(for: error)
+                    : store.ownedProductIds.contains(book.productId ?? "")
                     ? "The purchase went through but the book didn't download. Tap Download to try again."
                     : message(for: error)
                 errorAlert = ("Purchase Failed", message)
