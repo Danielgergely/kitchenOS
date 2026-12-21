@@ -153,15 +153,14 @@ enum ShoppingListAggregator {
     static func add(name: String, amount: Double, unit: Unit, to context: ModelContext) -> ShoppingItem {
         let existing = (try? context.fetch(FetchDescriptor<ShoppingItem>())) ?? []
         let key = IngredientNormalizer.canonicalKey(name)
-        let density = IngredientCatalog.density(forKey: key)
 
         // Plan rows are replaced on every rebuild, so manual adds stay separate.
         if let match = existing.first(where: {
             !$0.isChecked && !$0.fromPlan &&
             IngredientNormalizer.canonicalKey($0.name) == key &&
-            UnitConverter.combine(($0.amount, $0.unit), (amount, unit), density: density) != nil
+            IngredientUnits.combine(($0.amount, $0.unit), (amount, unit), key: key) != nil
         }),
-           let merged = UnitConverter.combine((match.amount, match.unit), (amount, unit), density: density) {
+           let merged = IngredientUnits.combine((match.amount, match.unit), (amount, unit), key: key) {
             match.amount = merged.amount
             match.unit = merged.unit
             return match
@@ -185,13 +184,12 @@ enum ShoppingListAggregator {
 
         var removed = 0
         for (key, group) in byKey where group.count > 1 {
-            let density = IngredientCatalog.density(forKey: key)
             var survivors: [ShoppingItem] = []
             for item in group {
                 if let target = survivors.first(where: {
-                    UnitConverter.combine(($0.amount, $0.unit), (item.amount, item.unit), density: density) != nil
+                    IngredientUnits.combine(($0.amount, $0.unit), (item.amount, item.unit), key: key) != nil
                 }),
-                   let merged = UnitConverter.combine((target.amount, target.unit), (item.amount, item.unit), density: density) {
+                   let merged = IngredientUnits.combine((target.amount, target.unit), (item.amount, item.unit), key: key) {
                     target.amount = merged.amount
                     target.unit = merged.unit
                     context.delete(item)

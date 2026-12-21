@@ -65,11 +65,9 @@ struct PantryStockTests {
     }
 
     @Test func keepsIncompatibleUnitsSeparate() {
-        add("egg", 6, .piece)
-        add("egg", 1, .pack)
         add("onion", 2, .piece)
-        add("onion", 500, .g)          // no density for onions
-        #expect(pantry().count == 4)
+        add("onion", 500, .g)          // no density or piece weight for onions
+        #expect(pantry().count == 2)
     }
 
     @Test func mergeKeepsTheEarlierUseByAndRefillsAStapleThatRanOut() {
@@ -336,6 +334,59 @@ struct PantryStockTests {
         context.insert(custom)
         #expect(!PantryService.shared.canCook(custom))
         #expect(PantryService.shared.cook(custom, in: context) == nil)
+    }
+
+    // MARK: Pack-size conversions (shopping, pantry and cooking agree)
+
+    @Test func cookingDeductsSpoonsFromATubeInGrams() throws {
+        let paste = add("tomato paste", 200, .g)
+        let record = try #require(PantryCooking.cook(meal(on: 0, [("Tomatenmark", 2, .tbsp)]), in: context, now: now))
+        #expect(record.used.count == 1)
+        #expect(paste.unit == .g && abs(paste.amount - (200 - 2 * 14.7868 * 1.1)) < 0.02)
+    }
+
+    @Test func aPieceOfHerbsIsTheBunchInGrams() throws {
+        add("parsley", 30, .g)
+        #expect(ShoppingListBuilder.subtract([need("parsley", 1, .piece)], stock: pantry().map(StockEntry.init))[0].coveredByPantry)
+        _ = try #require(PantryCooking.cook(meal(on: 0, [("Petersilie", 1, .piece)]), in: context, now: now))
+        #expect(pantry().isEmpty)
+    }
+
+    @Test func creamInGramsAndMillilitresMergesAndDeducts() throws {
+        add("cream", 250, .ml)
+        add("Rahm", 200, .g)
+        #expect(pantry().count == 1)
+        let cream = pantry()[0]
+        let lines = ShoppingListBuilder.subtract([need("cream", 400, .g)], stock: [StockEntry(cream)])
+        #expect(lines[0].coveredByPantry)
+        _ = try #require(PantryCooking.cook(meal(on: 0, [("cream", 100, .g)]), in: context, now: now))
+        #expect(abs(UnitConverter.toBase(cream.amount, cream.unit) - 350) < 0.01)
+    }
+
+    @Test func eggPacksAndPiecesAreOneStock() {
+        add("egg", 6, .piece)
+        add("eggs", 1, .pack)
+        #expect(pantry().count == 1 && pantry()[0].amount == 12 && pantry()[0].unit == .piece)
+    }
+
+    @Test func shopCookAndNextWeeksListAgree() throws {
+        let first = meal(on: 0, [("tomato paste", 2, .tbsp), ("parsley", 1, .piece)])
+        ShoppingListBuilder.rebuild(for: [first], in: context)
+        let rows = (try? context.fetch(FetchDescriptor<ShoppingItem>())) ?? []
+        #expect(rows.count == 2 && rows.allSatisfy { !$0.coveredByPantry })
+        rows.forEach { $0.isChecked = true }
+        ShoppingListBuilder.syncCheckedItems(rows, in: context, now: now)
+        #expect(pantry().first { $0.normalizedName == "tomato paste" }?.amount == 200)
+
+        _ = try #require(PantryCooking.cook(first, in: context, now: now))
+        let paste = try #require(pantry().first { $0.normalizedName == "tomato paste" })
+        #expect(paste.amount < 170)
+        #expect(!pantry().contains { $0.normalizedName == "parsley" })
+
+        rows.forEach(context.delete)
+        let next = meal(on: 7, [("tomato paste", 2, .tbsp)])
+        let summary = ShoppingListBuilder.rebuild(for: [next], in: context)
+        #expect(summary == .init(toBuy: 0, atHome: 1))
     }
 
     // MARK: Expiry digest

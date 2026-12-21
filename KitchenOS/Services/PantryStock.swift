@@ -26,6 +26,53 @@ extension UnitConverter {
     static func rounded(_ value: Double) -> Double { (value * 100).rounded() / 100 }
 }
 
+/// The one conversion rule shopping, pantry, cooking and the leftover planner share:
+/// catalog density, else the pack's; pieces ↔ mass via the pack's grams per piece;
+/// "pack" = the pack size.
+enum IngredientUnits {
+
+    static func density(forKey key: String, pack: PackSize? = nil) -> Double? {
+        IngredientCatalog.density(forKey: key) ?? (pack ?? PackSizes.pack(forKey: key))?.density
+    }
+
+    static func convert(_ amount: Double, from: Unit, to: Unit, key: String) -> Double? {
+        let pack = PackSizes.pack(forKey: key)
+        return convert(amount, from: from, to: to, density: density(forKey: key, pack: pack), pack: pack)
+    }
+
+    static func convert(_ amount: Double, from: Unit, to: Unit, density: Double?, pack: PackSize?) -> Double? {
+        if from == to { return amount }
+        if from == .pack, let pack, pack.unit != .pack {
+            return convert(amount * pack.amount, from: pack.unit, to: to, density: density, pack: pack)
+        }
+        if to == .pack, let pack, pack.unit != .pack, pack.amount > 0 {
+            return convert(amount, from: from, to: pack.unit, density: density, pack: pack).map { $0 / pack.amount }
+        }
+        if let direct = UnitConverter.convert(amount, from: from, to: to, density: density) { return direct }
+        guard let mass = grams(amount, from, density: density, pack: pack),
+              let perUnit = grams(1, to, density: density, pack: pack), perUnit > 0 else { return nil }
+        return mass / perUnit
+    }
+
+    /// Sums two quantities of the same ingredient; keeps `a`'s unit when only the pack bridges them.
+    static func combine(_ a: (amount: Double, unit: Unit), _ b: (amount: Double, unit: Unit),
+                        key: String) -> (amount: Double, unit: Unit)? {
+        let pack = PackSizes.pack(forKey: key)
+        let density = density(forKey: key, pack: pack)
+        if let merged = UnitConverter.combine(a, b, density: density) { return merged }
+        guard let bInA = convert(b.amount, from: b.unit, to: a.unit, density: density, pack: pack) else { return nil }
+        return (UnitConverter.rounded(a.amount + bInA), a.unit)
+    }
+
+    private static func grams(_ amount: Double, _ unit: Unit, density: Double?, pack: PackSize?) -> Double? {
+        switch unit.dimension {
+        case .mass: return UnitConverter.toBase(amount, unit)
+        case .volume: return density.map { UnitConverter.toBase(amount, unit) * $0 }
+        case .count: return unit == .pack ? nil : pack?.gramsPerPiece.map { amount * $0 }
+        }
+    }
+}
+
 // MARK: - Expiry and placement
 
 enum PantryExpiry {
@@ -189,13 +236,12 @@ enum PantryStock {
     @discardableResult
     static func add(_ addition: PantryAddition, in context: ModelContext, now: Date = Date()) -> PantryItem {
         let key = IngredientNormalizer.canonicalKey(addition.name)
-        let density = IngredientCatalog.density(forKey: key)
         let amount = max(addition.amount, 0)
         let category = addition.category ?? PantryExpiry.guessCategory(addition.name)
 
         if let match = items(forKey: key, in: context).first(where: {
             $0.isOut || $0.amount <= 0
-                || UnitConverter.combine(($0.amount, $0.unit), (amount, addition.unit), density: density) != nil
+                || IngredientUnits.combine(($0.amount, $0.unit), (amount, addition.unit), key: key) != nil
         }) {
             let newUseBy = useBy(for: addition, area: match.area, category: match.category ?? category, now: now)
             if match.isOut || match.amount <= 0 {
@@ -203,7 +249,7 @@ enum PantryStock {
                 match.unit = addition.unit
                 match.useBy = newUseBy
             } else {
-                if let merged = UnitConverter.combine((match.amount, match.unit), (amount, addition.unit), density: density) {
+                if let merged = IngredientUnits.combine((match.amount, match.unit), (amount, addition.unit), key: key) {
                     match.amount = merged.amount
                     match.unit = merged.unit
                 }
@@ -264,16 +310,15 @@ enum PantryStock {
                      snapshots: inout [PantryItemSnapshot]) -> Double {
         let key = IngredientNormalizer.canonicalKey(name)
         guard amount > 0, !PantryExpiry.alwaysAtHome.contains(key) else { return 0 }
-        let density = IngredientCatalog.density(forKey: key)
         let candidates = items(forKey: key, in: context)
             .filter { !$0.isStaple && !$0.isOut && $0.amount > 0 }
             .sorted { ($0.useBy ?? .distantFuture, $0.addedAt) < ($1.useBy ?? .distantFuture, $1.addedAt) }
 
         var needed = amount
         for item in candidates where needed > 1e-9 {
-            guard let available = UnitConverter.convert(item.amount, from: item.unit, to: unit, density: density),
+            guard let available = IngredientUnits.convert(item.amount, from: item.unit, to: unit, key: key),
                   available > 0,
-                  let takenInItemUnit = UnitConverter.convert(min(available, needed), from: unit, to: item.unit, density: density)
+                  let takenInItemUnit = IngredientUnits.convert(min(available, needed), from: unit, to: item.unit, key: key)
             else { continue }
             if !snapshots.contains(where: { $0.id == item.id }) { snapshots.append(PantryItemSnapshot(item)) }
             let taken = min(available, needed)
@@ -421,12 +466,11 @@ enum ShoppingListBuilder {
 
     static func add(_ need: Need, to needs: inout [Need]) {
         let key = IngredientNormalizer.canonicalKey(need.name)
-        let density = IngredientCatalog.density(forKey: key)
         if let index = needs.firstIndex(where: {
             IngredientNormalizer.canonicalKey($0.name) == key
-                && UnitConverter.combine(($0.amount, $0.unit), (need.amount, need.unit), density: density) != nil
+                && IngredientUnits.combine(($0.amount, $0.unit), (need.amount, need.unit), key: key) != nil
         }),
-           let merged = UnitConverter.combine((needs[index].amount, needs[index].unit), (need.amount, need.unit), density: density) {
+           let merged = IngredientUnits.combine((needs[index].amount, needs[index].unit), (need.amount, need.unit), key: key) {
             needs[index].amount = merged.amount
             needs[index].unit = merged.unit
         } else {
@@ -444,16 +488,15 @@ enum ShoppingListBuilder {
                 || remaining.contains(where: { $0.key == key && $0.isStaple && !$0.isOut }) {
                 return Line(name: need.name, amount: need.amount, unit: need.unit, coveredByPantry: true)
             }
-            let density = IngredientCatalog.density(forKey: key)
             var missing = need.amount
             for index in remaining.indices where remaining[index].key == key
                 && !remaining[index].isStaple && !remaining[index].isOut && missing > 1e-9 {
                 let entry = remaining[index]
-                guard let available = UnitConverter.convert(entry.amount, from: entry.unit, to: need.unit, density: density),
+                guard let available = IngredientUnits.convert(entry.amount, from: entry.unit, to: need.unit, key: key),
                       available > 0 else { continue }
                 let taken = min(available, missing)
                 missing -= taken
-                let takenInEntryUnit = UnitConverter.convert(taken, from: need.unit, to: entry.unit, density: density) ?? 0
+                let takenInEntryUnit = IngredientUnits.convert(taken, from: need.unit, to: entry.unit, key: key) ?? 0
                 remaining[index].amount = max(0, entry.amount - takenInEntryUnit)
             }
             if UnitConverter.rounded(missing) <= 0 {

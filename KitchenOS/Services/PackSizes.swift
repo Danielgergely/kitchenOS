@@ -27,20 +27,7 @@ struct PackSize: Equatable {
 
     /// `amount` of `unit` expressed in this pack's unit; nil when it can't be bridged.
     func quantity(_ amount: Double, _ unit: Unit, catalogDensity: Double? = nil) -> Double? {
-        if unit == .pack { return amount * self.amount }
-        let density = catalogDensity ?? self.density
-        if let direct = UnitConverter.convert(amount, from: unit, to: self.unit, density: density) { return direct }
-        guard let grams = grams(amount, unit, density: density),
-              let perPackUnit = self.grams(1, self.unit, density: density), perPackUnit > 0 else { return nil }
-        return grams / perPackUnit
-    }
-
-    private func grams(_ amount: Double, _ unit: Unit, density: Double?) -> Double? {
-        switch unit.dimension {
-        case .mass: return UnitConverter.toBase(amount, unit)
-        case .volume: return density.map { UnitConverter.toBase(amount, unit) * $0 }
-        case .count: return unit == .pack ? nil : gramsPerPiece.map { amount * $0 }
-        }
+        IngredientUnits.convert(amount, from: unit, to: self.unit, density: catalogDensity ?? density, pack: self)
     }
 
     /// "250 ml", "8 pieces", "1 bunch (30 g)".
