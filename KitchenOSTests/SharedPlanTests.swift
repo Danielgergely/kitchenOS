@@ -64,3 +64,127 @@ struct SharedMealPayloadTests {
         #expect(decoded.imageData == Data([1, 2, 3]))
     }
 }
+
+@MainActor
+struct SharedPlanModelTests {
+
+    private let zone = CKRecordZone.ID(zoneName: "KitchenOS.sharedPlan", ownerName: "_owner")
+
+    private func record(_ name: String = "m1", title: String? = "Soup", notes: String = "") -> CKRecord {
+        let rec = CKRecord(recordType: SharedMealKey.recordType, recordID: CKRecord.ID(recordName: name, zoneID: zone))
+        rec[SharedMealKey.date] = Calendar.current.startOfDay(for: Date()) as CKRecordValue
+        rec[SharedMealKey.mealType] = MealType.lunch.rawValue as CKRecordValue
+        rec[SharedMealKey.notes] = notes as CKRecordValue
+        rec[SharedMealKey.title] = title as CKRecordValue?
+        return rec
+    }
+
+    @Test func entryRoundTripsThroughRecordAndSystemFields() throws {
+        let entry = try #require(SharedMealEntry(record: record()))
+        #expect(entry.mealType == .lunch)
+        #expect(entry.recipeTitle == "Soup")
+        #expect(entry.guestCount == nil)
+        let restored = try #require(entry.recordFromSystemFields())
+        #expect(restored.recordID.recordName == "m1")
+        #expect(restored.recordID.zoneID == zone)
+    }
+
+    @Test func otherRecordTypesAreIgnored() {
+        let other = CKRecord(recordType: "Something", recordID: CKRecord.ID(recordName: "x", zoneID: zone))
+        #expect(SharedMealEntry(record: other) == nil)
+    }
+
+    @Test func editWritesOnlyChangedFields() {
+        let rec = record(notes: "theirs")
+        SharedMealEdit(mealType: .dinner, guestCount: 4).apply(to: rec)
+        #expect(rec[SharedMealKey.mealType] as? String == MealType.dinner.rawValue)
+        #expect((rec[SharedMealKey.guestCount] as? NSNumber)?.intValue == 4)
+        #expect(rec[SharedMealKey.notes] as? String == "theirs")
+        #expect(rec[SharedMealKey.title] as? String == "Soup")
+
+        SharedMealEdit(guestCount: 0).apply(to: rec)
+        #expect(rec[SharedMealKey.guestCount] == nil)
+
+        SharedMealEdit(recipe: .init(title: "Takeaway", recipeData: nil)).apply(to: rec)
+        #expect(rec[SharedMealKey.title] as? String == "Takeaway")
+        #expect(rec[SharedMealKey.recipeData] == nil)
+    }
+
+    @Test func conflictReappliesEditOnServerRecord() async throws {
+        let local = record(notes: "old")
+        let server = record(notes: "old")
+        server[SharedMealKey.mealType] = MealType.breakfast.rawValue as CKRecordValue  // their change
+        server[SharedMealKey.title] = "Pasta" as CKRecordValue                          // their change
+
+        var attempts = 0
+        let saved = try await SharedMealEdit.saveResolvingConflicts(local, edit: SharedMealEdit(notes: "mine")) { rec in
+            attempts += 1
+            if attempts == 1 {
+                throw CKError(.serverRecordChanged, userInfo: [CKRecordChangedErrorServerRecordKey: server])
+            }
+            return rec
+        }
+        #expect(attempts == 2)
+        #expect(saved[SharedMealKey.notes] as? String == "mine")
+        #expect(saved[SharedMealKey.title] as? String == "Pasta")
+        #expect(saved[SharedMealKey.mealType] as? String == MealType.breakfast.rawValue)
+    }
+
+    @Test func conflictRetriesAreBounded() async {
+        var attempts = 0
+        await #expect(throws: CKError.self) {
+            _ = try await SharedMealEdit.saveResolvingConflicts(record(), edit: SharedMealEdit(notes: "x")) { _ in
+                attempts += 1
+                throw CKError(.serverRecordChanged, userInfo: [CKRecordChangedErrorServerRecordKey: self.record()])
+            }
+        }
+        #expect(attempts == 3)
+    }
+
+    @Test func cacheAppliesChangesAndDeletionsAndPersists() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SharedPlanCacheStore(directory: dir)
+        let key = SharedPlanCacheStore.key(isOwner: false, zoneID: zone)
+
+        var cache = SharedPlanCache()
+        let a = try #require(SharedMealEntry(record: record("a")))
+        let b = try #require(SharedMealEntry(record: record("b", title: "Salad")))
+        cache.apply(changed: [a, b], deletedIDs: [])
+        var b2 = b; b2.notes = "edited"
+        cache.apply(changed: [b2], deletedIDs: ["a", "unknown"])
+        cache.changeToken = Data([9])
+        #expect(cache.meals.map(\.id) == ["b"])
+        #expect(cache.entries["b"]?.notes == "edited")
+
+        store.save(cache, for: key)
+        #expect(store.load(key) == cache)
+        #expect(store.load(SharedPlanCacheStore.key(isOwner: true, zoneID: zone)) == SharedPlanCache())
+        store.remove(key)
+        #expect(store.load(key) == SharedPlanCache())
+    }
+
+    @Test func classifiesRevocationTokenExpiryAndPartialFailures() {
+        #expect(SharedPlanFailure.classify(CKError(.zoneNotFound)) == .lostAccess)
+        #expect(SharedPlanFailure.classify(CKError(.userDeletedZone)) == .lostAccess)
+        #expect(SharedPlanFailure.classify(CKError(.changeTokenExpired)) == .changeTokenExpired)
+        let partial = CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: [zone: CKError(.zoneNotFound)]])
+        #expect(SharedPlanFailure.classify(partial) == .lostAccess)
+        if case .message(let text) = SharedPlanFailure.classify(CKError(.networkUnavailable)) {
+            #expect(text.contains("internet"))
+        } else {
+            Issue.record("network errors must not count as lost access")
+        }
+        if case .message(let text) = SharedPlanFailure.classify(CKError(.quotaExceeded)) {
+            #expect(text.contains("storage"))
+        } else {
+            Issue.record("quota should be a message")
+        }
+    }
+
+    @Test func lostAccessMessageUsesOwnerName() {
+        #expect(JoinedPlan(ownerName: "Lea", zoneName: "z", zoneOwnerName: "o").lostAccessMessage == "You're no longer in Lea's plan.")
+        #expect(JoinedPlan(zoneName: "z").lostAccessMessage == "You're no longer in the shared plan.")
+        #expect(JoinedPlan(zoneName: "z").zoneID == nil)
+    }
+}

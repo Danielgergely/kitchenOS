@@ -30,7 +30,7 @@ struct SharingSheet: View {
                     notSharingSection
                 }
 
-                if let msg = coordinator.errorMessage {
+                if let msg = coordinator.errorMessage ?? sharedPlan.error {
                     Section {
                         Text(msg).font(.caption).foregroundStyle(.red)
                     }
@@ -135,8 +135,9 @@ struct SharingSheet: View {
 
             Section {
                 Button(role: .destructive) {
-                    sharedPlan.clearAcceptedShare()
-                    dismiss()
+                    Task {
+                        if await sharedPlan.leave() { dismiss() }
+                    }
                 } label: {
                     Label("Leave Shared Plan", systemImage: "rectangle.portrait.and.arrow.right")
                 }

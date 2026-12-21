@@ -78,7 +78,6 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         userDidAcceptCloudKitShareWith metadata: CKShare.Metadata
     ) {
         Task {
-            await CloudKitSharingCoordinator.shared.accept(shareMetadata: metadata)
             await SharedPlanService.shared.accept(metadata: metadata)
         }
     }

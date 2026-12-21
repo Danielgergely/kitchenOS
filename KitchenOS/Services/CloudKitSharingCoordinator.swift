@@ -172,16 +172,6 @@ final class CloudKitSharingCoordinator {
         }
     }
 
-    /// Called from AppDelegate when the user taps an iMessage/Mail share link.
-    func accept(shareMetadata: CKShare.Metadata) async {
-        guard let container else { return }
-        do {
-            _ = try await container.accept(shareMetadata)
-        } catch {
-            errorMessage = Self.friendlyMessage(for: error)
-        }
-    }
-
     /// True when this device created the share, i.e. it owns the shared-plan zone.
     /// (A device that accepted someone else's share is never the owner.)
     var ownsSharedPlan: Bool {
