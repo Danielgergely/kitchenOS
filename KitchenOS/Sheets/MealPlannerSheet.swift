@@ -107,7 +107,7 @@ struct MealPlannerSheet: View {
     
     // Helper to find what is currently planned for the selected date and meal type
     private var mealForSelectedSlot: PlannedMeal? {
-        let day = allDays.first { Calendar.current.isDate($0.date, inSameDayAs: selectedDate) }
+        let day = RecordDeduplicator.canonicalDay(in: allDays, for: selectedDate)
         return day?.meal(for: selectedMealType)
     }
     
@@ -130,7 +130,7 @@ struct MealPlannerSheet: View {
     }
 
     private func savePrivatePlan(snapshot: Data?) {
-        var targetDay = allDays.first { Calendar.current.isDate($0.date, inSameDayAs: selectedDate) }
+        var targetDay = RecordDeduplicator.canonicalDay(in: allDays, for: selectedDate)
 
         if targetDay == nil {
             let newDay = Day(date: Calendar.current.startOfDay(for: selectedDate))
@@ -203,7 +203,7 @@ struct MiniWeekPlannerView: View {
             HStack(spacing: 0) {
                 ForEach(weekDates, id: \.self) { date in
                     let isSelected = Calendar.current.isDate(date, inSameDayAs: selectedDate)
-                    let dayPlan = allDays.first { Calendar.current.isDate($0.date, inSameDayAs: date) }
+                    let dayPlan = RecordDeduplicator.canonicalDay(in: allDays, for: date)
                     
                     VStack(spacing: 6) {
                         Text(date.formatted("EEE").prefix(1))

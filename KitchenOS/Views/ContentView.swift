@@ -6,6 +6,8 @@
 //
 import SwiftUI
 import SwiftData
+import CoreData
+import Combine
 
 enum NavigationItem: String, CaseIterable, Identifiable {
     case dashboard = "Dashboard"
@@ -35,6 +37,7 @@ struct ContentView: View {
     @State private var selectedItem: NavigationItem? = .calendar
     @State private var showSettings: Bool = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var remoteChangeTask: Task<Void, Never>?
     
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -101,7 +104,17 @@ struct ContentView: View {
         .task {
             // Give the app a moment to render before doing heavy lifting
             try? await Task.sleep(for: .seconds(2))
+            RecordDeduplicator.run(in: modelContext)
             ProfilingEngine.updateLearnedPreferences(context: modelContext)
+        }
+        // CloudKit imports can bring in a second copy of a day or of the profile.
+        .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: RunLoop.main)) { _ in
+            remoteChangeTask?.cancel()
+            remoteChangeTask = Task {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                RecordDeduplicator.run(in: modelContext)
+            }
         }
     }
 }

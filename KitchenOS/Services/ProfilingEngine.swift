@@ -14,7 +14,7 @@ class ProfilingEngine {
     static func updateLearnedPreferences(context: ModelContext) {
         // 1. Fetch the user profile (or exit if none exists)
         let descriptor = FetchDescriptor<UserPreferences>()
-        guard let profile = try? context.fetch(descriptor).first else { return }
+        guard let profile = RecordDeduplicator.canonicalPreferences((try? context.fetch(descriptor)) ?? []) else { return }
         
         // 2. Fetch Days from the last 30 days
         let thirtyDaysAgo = Calendar.current.date(byAdding: .day, value: -30, to: Date())!

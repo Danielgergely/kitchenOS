@@ -279,7 +279,7 @@ struct WeekPlanView: View {
     }
 
     func plan(for date: Date) -> Day? {
-        return days.first { Calendar.current.isDate($0.date, inSameDayAs: date)}
+        RecordDeduplicator.canonicalDay(in: days, for: date)
     }
 
     /// Opens a recipe planned in the shared view. Prefers a local copy (so editing/cooking

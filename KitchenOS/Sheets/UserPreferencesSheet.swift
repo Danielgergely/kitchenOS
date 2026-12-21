@@ -12,7 +12,7 @@ struct UserPreferencesSheet: View {
     @Query private var preferencesQuery: [UserPreferences]
     
     var profile: UserPreferences? {
-        preferencesQuery.first
+        RecordDeduplicator.canonicalPreferences(preferencesQuery)
     }
     
     var body: some View {

@@ -185,7 +185,7 @@ struct RecommendationSheet: View {
     // MARK: - Logic
     
     private var currentPrefs: UserPreferences {
-        prefQuery.first ?? UserPreferences()
+        RecordDeduplicator.canonicalPreferences(prefQuery) ?? UserPreferences()
     }
     
     private func generate() {
