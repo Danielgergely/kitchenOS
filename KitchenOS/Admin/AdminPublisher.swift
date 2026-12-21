@@ -4,111 +4,69 @@
 //
 //  Created by Daniel Gergely on 3/21/26.
 //
+//  Debug builds only: publishes a cookbook to the Recipe Store through the Worker's
+//  /v1/admin/publish with the admin token kept in the Keychain (Settings → Developer).
+//
+#if DEBUG
 import Foundation
-import SwiftUI
-import Supabase
+import UIKit
 import SwiftData
+
+enum AdminPublishError: LocalizedError {
+    case noToken
+    case exportFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .noToken: return "No admin token. Turn on Admin Mode in Settings first."
+        case .exportFailed: return "Couldn't export the cookbook."
+        }
+    }
+}
 
 class AdminPublishService {
     static let shared = AdminPublishService()
-    
-    private let bucketName = "store_assets"
-    
-    /// Publishes a complete RecipeBook to the Supabase Storefront
+
     func publishBookToStore(book: RecipeBook, price: Double = 0.0) async throws {
-        print("🚀 Starting Automated Publish for: \(book.title)")
-        
-        let safeTitle = book.title.replacingOccurrences(of: " ", with: "_")
-        let bookId = UUID() // Generate a new ID for the store version
-        
-        // --- 1. UPLOAD COVER IMAGE ---
-        var coverUrlString: String? = nil
-        if let coverData = book.image {
-            print("📸 Uploading Cover Image...")
-            coverUrlString = try await uploadImage(data: coverData, path: "covers/\(bookId.uuidString).jpg")
+        guard let token = KeychainStore.string(for: .adminToken) else { throw AdminPublishError.noToken }
+
+        let recipes = book.recipes ?? []
+        guard let exportURL = DataExchangeService.generateExportFile(
+            from: recipes, books: [book], filename: "\(UUID().uuidString).json"
+        ) else { throw AdminPublishError.exportFailed }
+        defer { try? FileManager.default.removeItem(at: exportURL) }
+        let backup = try JSONSerialization.jsonObject(with: Data(contentsOf: exportURL))
+
+        var body: [String: Any] = [
+            "title": book.title,
+            "description": book.desc ?? "A wonderful collection of recipes.",
+            "author": "Admin",
+            "price": price,
+            "backup": backup,
+        ]
+        if let cover = book.image.flatMap(Self.compressedImage) {
+            body["cover"] = cover
         }
-        
-        // --- 2. GENERATE & UPLOAD PREVIEW RECIPES ---
-        print("🔍 Generating Previews...")
-        var previews: [RecipePreview] = []
-        
-        let safeRecipes = book.recipes ?? []
-        let previewCandidates = Array(safeRecipes.prefix(5))
-        
-        for recipe in previewCandidates {
-            var recipeImageUrl: String? = nil
-            if let recipeData = recipe.image {
-                let imagePath = "previews/\(bookId.uuidString)_\(UUID().uuidString).jpg"
-                recipeImageUrl = try await uploadImage(data: recipeData, path: imagePath)
-            }
-            
-            let preview = RecipePreview(
-                title: recipe.title,
-                timeMinutes: recipe.prepTime.totalMinutes,
-                category: recipe.type.rawValue,
-                imageUrl: recipeImageUrl
-            )
-            previews.append(preview)
+        body["previews"] = recipes.prefix(5).map { recipe -> [String: Any] in
+            var preview: [String: Any] = [
+                "title": recipe.title,
+                "timeMinutes": recipe.prepTime.totalMinutes,
+                "category": recipe.type.rawValue,
+            ]
+            if let image = recipe.image.flatMap(Self.compressedImage) { preview["image"] = image }
+            return preview
         }
-        
-        // --- 3. GENERATE & UPLOAD FULL JSON DATA ---
-        print("📦 Generating JSON Backup...")
-        guard let localJsonUrl = DataExchangeService.generateExportFile(from: safeRecipes, books: [book], filename: "\(safeTitle).json") else {
-            throw NSError(domain: "PublishError", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to generate JSON locally"])
-        }
-        
-        let jsonData = try Data(contentsOf: localJsonUrl)
-        let jsonPath = "books/\(bookId.uuidString).json"
-        
-        print("☁️ Uploading JSON to Storage...")
-        let _ = try await requireSupabase().storage.from(bucketName).upload(
-            jsonPath,
-            data: jsonData,
-            options: FileOptions(contentType: "application/json")
+
+        let response = try await MealOSAPIClient.shared.adminPublish(
+            token: token, body: JSONSerialization.data(withJSONObject: body)
         )
-        
-        let jsonDownloadUrl = try requireSupabase().storage.from(bucketName).getPublicURL(path: jsonPath).absoluteString
-        
-        // --- 4. CREATE DATABASE RECORD ---
-        print("📝 Writing to Database...")
-        let storeBook = StoreRecipeBook(
-            id: bookId,
-            title: book.title,
-            description: book.desc ?? "A wonderful collection of recipes.",
-            author: "Admin",
-            price: price,
-            storekitId: price > 0 ? "com.kitchenos.\(safeTitle.lowercased())" : nil,
-            coverImageUrl: coverUrlString,
-            jsonDownloadUrl: jsonDownloadUrl,
-            isPublished: true,
-            recipeCount: safeRecipes.count,
-            previewRecipes: previews
-        )
-        
-        // Insert into the PostgreSQL table
-        try await requireSupabase().from("recipe_books").insert(storeBook).execute()
-        
-        await MainActor.run {
-            book.storefrontId = bookId
-            try? book.modelContext?.save()
-        }
-        
-        print("✅ PUBLISH COMPLETE! \(book.title) is now live.")
+        book.storefrontId = response.id
+        try? book.modelContext?.save()
     }
-    
-    // --- Helper Function to Compress & Upload Images ---
-    private func uploadImage(data: Data, path: String) async throws -> String {
-        guard let image = UIImage(data: data),
-              let compressedData = image.jpegData(compressionQuality: 0.3) else {
-            return ""
-        }
-        
-        let _ = try await requireSupabase().storage.from(bucketName).upload(
-            path,
-            data: compressedData,
-            options: FileOptions(contentType: "image/jpeg")
-        )
-        
-        return try requireSupabase().storage.from(bucketName).getPublicURL(path: path).absoluteString
+
+    private static func compressedImage(_ data: Data) -> [String: String]? {
+        guard let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.3) else { return nil }
+        return ["base64": jpeg.base64EncodedString(), "contentType": "image/jpeg"]
     }
 }
+#endif

@@ -88,6 +88,7 @@ struct RecipeBookEditorSheet: View {
                     }
                 }
                 // --- ADMIN ONLY: PUBLISH TO STORE ---
+                #if DEBUG
                 if isAdminMode, let book = bookToEdit {
                     Section {
                         Button {
@@ -117,6 +118,7 @@ struct RecipeBookEditorSheet: View {
                         Text("Admin Actions")
                     }
                 }
+                #endif
             }
             .navigationTitle(bookToEdit == nil ? "New Recipe Book" : "Edit Recipe Book")
             .navigationBarTitleDisplayMode(.inline)
@@ -226,6 +228,7 @@ struct RecipeBookEditorSheet: View {
         dismiss()
     }
     
+    #if DEBUG
     func publishToStore(book: RecipeBook) {
         isPublishing = true
         publishMessage = "Compressing & Uploading..."
@@ -247,5 +250,5 @@ struct RecipeBookEditorSheet: View {
             }
         }
     }
+    #endif
 }
-
