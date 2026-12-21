@@ -300,7 +300,14 @@ final class BookPurchaseStore {
             return
         }
         ownedProductIds.insert(tx.productID)
-        guard let book = booksByProductId[tx.productID], !deviceLimitedProductIds.contains(tx.productID) else { return }
+        guard let book = booksByProductId[tx.productID] else { return }
+        if importer?.isInLibrary(storeBookId: book.id) == true {
+            // Reached the library another way: nothing to download, so don't leave it unfinished.
+            deviceLimitedProductIds.remove(tx.productID)
+            await tx.finish()
+            return
+        }
+        guard !deviceLimitedProductIds.contains(tx.productID) else { return }
         try? await deliver(tx, jws: result.jwsRepresentation, book: book)
     }
 

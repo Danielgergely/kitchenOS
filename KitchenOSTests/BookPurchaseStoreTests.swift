@@ -187,6 +187,21 @@ final class BookPurchaseStoreTests: XCTestCase {
         XCTAssertTrue(after.isEmpty)
     }
 
+    func testDeviceLimitedBookAlreadyInLibraryGetsFinished() async throws {
+        downloader.failure = MealOSAPIError.server(status: 403, code: "purchase_device_limit", message: "")
+        do { _ = try await buyPasta() } catch {}
+        XCTAssertFalse(store.deviceLimitedProductIds.isEmpty)
+        let before = await unfinishedProductIds()
+        XCTAssertEqual(before, ["book.pasta_night"])
+
+        importer.imported.append(pasta.id) // reached the library another way
+        await store.deliverUnfinished()
+
+        let after = await unfinishedProductIds()
+        XCTAssertTrue(after.isEmpty)
+        XCTAssertTrue(store.deviceLimitedProductIds.isEmpty)
+    }
+
     func testRefundRemovesOwnershipButKeepsTheBook() async throws {
         _ = try await buyPasta()
         await store.refreshEntitlements()
