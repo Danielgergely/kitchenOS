@@ -31,8 +31,9 @@ struct PantryView: View {
         @Bindable var pantry = pantry
         NavigationStack {
             Group {
-                if items.isEmpty { emptyState } else { list }
+                if items.isEmpty { emptyState } else { list.frame(maxWidth: 760) }
             }
+            .frame(maxWidth: .infinity)
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Pantry")
             .navigationBarTitleDisplayMode(.large)
