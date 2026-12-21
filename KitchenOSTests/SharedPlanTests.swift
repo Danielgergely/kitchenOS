@@ -157,6 +157,62 @@ struct SharedPlanModelTests {
         #expect(saved[SharedMealKey.mealType] as? String == MealType.breakfast.rawValue)
     }
 
+    private func vote(_ name: String, _ value: Int, _ at: TimeInterval) -> SharedVote {
+        SharedVote(name: name, value: value, at: Date(timeIntervalSince1970: at))
+    }
+
+    @Test func voteConflictKeepsEveryoneElsesVotes() async throws {
+        let local = record()
+        local[SharedMealKey.votes] = SharedVotes.encode(["_mia": vote("Mia", 1, 10)]) as CKRecordValue
+        let server = record()  // Tom voted meanwhile; Mia changed hers on another device later.
+        server[SharedMealKey.votes] = SharedVotes.encode(["_mia": vote("Mia", -1, 20), "_tom": vote("Tom", 1, 15)]) as CKRecordValue
+
+        let edit = SharedMealEdit(vote: .init(key: "_ana", vote: vote("Ana", 1, 30)))
+        var attempts = 0
+        let saved = try await SharedMealEdit.saveResolvingConflicts(local, edit: edit) { rec in
+            attempts += 1
+            if attempts == 1 { throw CKError(.serverRecordChanged, userInfo: [CKRecordChangedErrorServerRecordKey: server]) }
+            return rec
+        }
+        let votes = SharedVotes.decode(saved[SharedMealKey.votes] as? String)
+        #expect(votes["_ana"]?.value == 1)
+        #expect(votes["_tom"]?.value == 1)
+        #expect(votes["_mia"]?.value == -1, "only the changed vote is re-applied")
+        let entry = try #require(SharedMealEntry(record: saved))
+        #expect(SharedVotes.active(entry.votes).map(\.vote.name) == ["Ana", "Mia", "Tom"])
+    }
+
+    @Test func voteLastWriteWinsAndClearKeepsItsTime() {
+        let older = vote("Mia", 1, 10), newer = vote("Mia", -1, 20)
+        #expect(SharedVotes.merge(["_mia": newer], key: "_mia", vote: older)["_mia"] == newer, "a stale write loses")
+        let cleared = SharedVotes.merge(["_mia": older], key: "_mia", vote: vote("Mia", 0, 30))
+        #expect(cleared["_mia"]?.value == 0)
+        #expect(SharedVotes.active(cleared).isEmpty)
+        #expect(SharedVotes.decode("not json").isEmpty)
+        #expect(SharedVotes.decode(SharedVotes.encode(cleared)) == cleared)
+    }
+
+    @Test func voteEditOnPartialRecordWouldLoseVotes() throws {
+        // Why vote edits fetch the full record: a system-fields-only record has no votes to merge into.
+        let rec = record()
+        rec[SharedMealKey.votes] = SharedVotes.encode(["_tom": vote("Tom", 1, 1)]) as CKRecordValue
+        let entry = try #require(SharedMealEntry(record: rec))
+        let partial = try #require(entry.recordFromSystemFields())
+        #expect(partial[SharedMealKey.votes] == nil)
+        let edit = SharedMealEdit(vote: .init(key: "_mia", vote: vote("Mia", 1, 2)))
+        edit.apply(to: rec)
+        let applied = entry.applying(edit, saved: rec)
+        #expect(Set(applied.votes?.keys ?? [:].keys) == ["_tom", "_mia"])
+    }
+
+    @Test func cacheWithoutVotesStillDecodes() throws {
+        let entry = try #require(SharedMealEntry(record: record()))
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as! [String: Any]
+        json["votes"] = nil
+        let old = try JSONDecoder().decode(SharedMealEntry.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.votes == nil)
+    }
+
     @Test func conflictRetriesAreBounded() async {
         var attempts = 0
         await #expect(throws: CKError.self) {

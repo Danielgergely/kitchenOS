@@ -20,6 +20,44 @@ enum SharedMealKey {
     static let recipeData = "recipeData"
     static let thumbnail = "thumbnail"
     static let guestCount = "guestCount"
+    /// JSON map voter key → `SharedVote` (String field).
+    static let votes = "votes"
+}
+
+// MARK: - Votes
+
+/// One participant's 👍/👎 on a shared meal. Value 0 = cleared, kept so its time still counts.
+struct SharedVote: Codable, Equatable {
+    var name: String
+    var value: Int
+    var at: Date
+}
+
+enum SharedVotes {
+    static func decode(_ json: String?) -> [String: SharedVote] {
+        guard let data = json?.data(using: .utf8),
+              let map = try? JSONDecoder().decode([String: SharedVote].self, from: data) else { return [:] }
+        return map
+    }
+
+    static func encode(_ votes: [String: SharedVote]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(votes)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    }
+
+    /// Sets one voter's entry; a newer entry already there (their other device) wins.
+    static func merge(_ votes: [String: SharedVote], key: String, vote: SharedVote) -> [String: SharedVote] {
+        var merged = votes
+        if let existing = votes[key], existing.at > vote.at { return merged }
+        merged[key] = vote
+        return merged
+    }
+
+    /// Voters with a 👍 or 👎, sorted by name.
+    static func active(_ votes: [String: SharedVote]?) -> [(key: String, vote: SharedVote)] {
+        (votes ?? [:]).filter { $0.value.value != 0 }.map { ($0.key, $0.value) }.sorted { $0.vote.name < $1.vote.name }
+    }
 }
 
 struct SharedMealEntry: Identifiable, Codable, Equatable {
@@ -31,6 +69,8 @@ struct SharedMealEntry: Identifiable, Codable, Equatable {
     var guestCount: Int?
     var sharedRecipeData: Data?
     var imageData: Data?
+    /// Optional so caches written before votes existed still decode.
+    var votes: [String: SharedVote]?
     /// The record's system fields (change tag etc.), so an edit can be saved with
     /// `.ifServerRecordUnchanged` without fetching the record first.
     var systemFields: Data?
@@ -49,6 +89,7 @@ struct SharedMealEntry: Identifiable, Codable, Equatable {
         // Records written before the thumbnail field carry the full image in the snapshot.
         imageData = record[SharedMealKey.thumbnail] as? Data
             ?? TransferRecipe.decode(from: snapshot)?.imageData
+        votes = SharedVotes.decode(record[SharedMealKey.votes] as? String)
         systemFields = Self.archiveSystemFields(of: record)
     }
 
@@ -65,6 +106,7 @@ struct SharedMealEntry: Identifiable, Codable, Equatable {
             entry.sharedRecipeData = saved[SharedMealKey.recipeData] as? Data
             entry.imageData = saved[SharedMealKey.thumbnail] as? Data
         }
+        if edit.vote != nil { entry.votes = SharedVotes.decode(saved[SharedMealKey.votes] as? String) }
         entry.systemFields = Self.archiveSystemFields(of: saved)
         return entry
     }
@@ -103,6 +145,13 @@ struct SharedMealEdit: Equatable {
     var notes: String?
     /// 0 clears the count.
     var guestCount: Int?
+    /// One voter's change. Merged into the record's map, so it needs the full record, not system fields only.
+    var vote: VoteChange?
+
+    struct VoteChange: Equatable {
+        var key: String
+        var vote: SharedVote
+    }
 
     var isEmpty: Bool { self == SharedMealEdit() }
 
@@ -119,6 +168,10 @@ struct SharedMealEdit: Equatable {
             let payload = SharedMealPayload.prepare(recipeData: recipe.recipeData)
             record[SharedMealKey.recipeData] = payload.snapshot as CKRecordValue?
             record[SharedMealKey.thumbnail] = payload.thumbnail as CKRecordValue?
+        }
+        if let vote {
+            let current = SharedVotes.decode(record[SharedMealKey.votes] as? String)
+            record[SharedMealKey.votes] = SharedVotes.encode(SharedVotes.merge(current, key: vote.key, vote: vote.vote)) as CKRecordValue
         }
     }
 

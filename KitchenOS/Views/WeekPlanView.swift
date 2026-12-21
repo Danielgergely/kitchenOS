@@ -63,6 +63,7 @@ struct WeekPlanView: View {
     // Presentation state for Shared Plan recipe picker
     @State private var isShowingSharedRecipePicker = false
     @State private var sharedMealToEdit: SharedMealEntry?
+    @State private var sharedMealToVote: SharedMealEntry?
 
     @Environment(PantryService.self) private var pantry
     @State private var cookedMessage: String?
@@ -236,6 +237,9 @@ struct WeekPlanView: View {
             if phase == .active && planSource == .shared && isInSharedPlan {
                 Task { await refreshSharedPlan() }
             }
+        }
+        .sheet(item: $sharedMealToVote) { entry in
+            SharedMealVoteSheet(entryID: entry.id, isOwner: isSharedPlanOwner)
         }
         .sheet(item: $sharedMealToEdit) { entry in
             SharedMealEditSheet(entry: entry) { edit in
@@ -441,6 +445,7 @@ struct WeekPlanView: View {
                 isPage: isPage,
                 onOpenRecipe: { entry in openSharedRecipe(entry) },
                 onEdit: { sharedMealToEdit = $0 },
+                onVote: { sharedMealToVote = $0 },
                 onPickerTapped: { type, pickerDate in
                     selectedMealTypeForPicker = type
                     selectedDateForPicker = pickerDate
@@ -773,6 +778,7 @@ struct SharedDayColumn: View {
     var isPage = false
     let onOpenRecipe: (SharedMealEntry) -> Void
     let onEdit: (SharedMealEntry) -> Void
+    let onVote: (SharedMealEntry) -> Void
     let onPickerTapped: (MealType, Date) -> Void
 
     @State private var expandedSlots: Set<MealType> = []
@@ -846,7 +852,10 @@ struct SharedDayColumn: View {
                 },
                 onCloseEmpty: isCollapsible ? {
                     _ = withAnimation(.spring()) { expandedSlots.remove(type) }
-                } : nil
+                } : nil,
+                onVote: meal.flatMap { m -> (() -> Void)? in
+                    MealTiming.isVotable(on: date) ? { onVote(m) } : nil
+                }
             )
         }
     }
@@ -864,6 +873,8 @@ struct SharedMealSlotView: View {
     var onEdit: () -> Void
     var onDelete: () -> Void
     var onCloseEmpty: (() -> Void)? = nil
+    /// "How was it?"; nil before the meal's day.
+    var onVote: (() -> Void)? = nil
 
     private var subtitle: String? {
         guard let meal else { return nil }
@@ -880,8 +891,10 @@ struct SharedMealSlotView: View {
                 title: meal.recipeTitle ?? meal.mealType.rawValue.capitalized,
                 meta: [subtitle].compactMap { $0 },
                 imageData: meal.imageData,
+                sharedVotes: SharedVoteChips(votes: meal.votes),
                 onTap: onTap
             ) {
+                if let onVote { Button("How Was It?", systemImage: "hand.thumbsup", action: onVote) }
                 Button("Edit", systemImage: "pencil", action: onEdit)
                 Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
             }
@@ -933,6 +946,7 @@ struct SharedMealSlotView: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.8)
                             }
+                            SharedVoteChips(votes: meal.votes, onImage: meal.imageData != nil)
                         }
                         .padding(8)
                     } else {
@@ -948,6 +962,7 @@ struct SharedMealSlotView: View {
                 .onTapGesture { onTap() }
                 .contextMenu {
                     if meal != nil {
+                        if let onVote { Button("How Was It?", systemImage: "hand.thumbsup", action: onVote) }
                         Button("Edit", systemImage: "pencil", action: onEdit)
                         Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
                     }

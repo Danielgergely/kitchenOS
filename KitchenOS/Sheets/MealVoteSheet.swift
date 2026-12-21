@@ -190,3 +190,105 @@ struct HowWasItRow: View {
         .accessibilityLabel("How was it? Rate this meal")
     }
 }
+
+// MARK: - Shared plan
+
+/// Votes on a shared-plan meal: this person votes, everyone else's votes are shown.
+struct SharedMealVoteSheet: View {
+    let entryID: String
+    let isOwner: Bool
+
+    @Environment(SharedPlanService.self) private var sharedPlan
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @Query private var allMembers: [HouseholdMember]
+
+    private var entry: SharedMealEntry? { sharedPlan.meals.first { $0.id == entryID } }
+    private var me: HouseholdMember? { HouseholdStore.roster(allMembers).first(where: \.isMe) }
+    private var hasName: Bool {
+        let name = me?.name.trimmingCharacters(in: .whitespaces) ?? ""
+        return !name.isEmpty && name != "Me"
+    }
+
+    var body: some View {
+        let votes = entry?.votes ?? [:]
+        let mine = sharedPlan.voterKey.flatMap { votes[$0]?.value } ?? 0
+        let others = SharedVotes.active(votes).filter { $0.key != sharedPlan.voterKey }
+        NavigationStack {
+            List {
+                Section {
+                    if let me, !hasName {
+                        TextField("Your name", text: Binding(get: { me.name == "Me" ? "" : me.name },
+                                                             set: { me.name = $0 }))
+                            .textContentType(.givenName)
+                    }
+                    VoteRow(name: hasName ? (me?.name ?? "Me") : "You", value: mine) { value in
+                        let name = hasName ? (me?.name ?? "") : "Someone"
+                        Task { await sharedPlan.vote(value, on: entryID, name: name, isOwner: isOwner) }
+                    } badge: {
+                        if let me { MemberBadge(member: me) }
+                    }
+                } header: {
+                    Text(subtitle)
+                } footer: {
+                    if !hasName { Text("Others in the plan see this name.") }
+                }
+                if !others.isEmpty {
+                    Section("Others") {
+                        ForEach(others, id: \.key) { other in
+                            VoteRow(name: other.vote.name, value: other.vote.value, isEditable: false, onSet: { _ in }) {
+                                Circle().fill(Color.secondary.opacity(0.2)).frame(width: 32, height: 32)
+                                    .overlay(Text(other.vote.name.prefix(1).uppercased()).font(.subheadline.weight(.semibold)))
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(entry?.recipeTitle ?? "How Was It?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .task { await sharedPlan.loadVoterKey() }
+            .onAppear { HouseholdStore.ensureMe(in: modelContext) }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var subtitle: String {
+        guard let entry else { return "" }
+        return "\(entry.mealType.rawValue) · \(entry.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))"
+    }
+}
+
+/// 👍/👎 counts for a shared meal.
+struct SharedVoteChips: View {
+    let votes: [String: SharedVote]?
+    var onImage = false
+
+    var body: some View {
+        let active = SharedVotes.active(votes)
+        let likes = active.filter { $0.vote.value > 0 }.map(\.vote.name)
+        let dislikes = active.filter { $0.vote.value < 0 }.map(\.vote.name)
+        if !active.isEmpty {
+            HStack(spacing: 6) {
+                if !likes.isEmpty { chip(likes.count, symbol: "hand.thumbsup.fill", tint: .green) }
+                if !dislikes.isEmpty { chip(dislikes.count, symbol: "hand.thumbsdown.fill", tint: .orange) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(VoteText.summary(likes: likes, dislikes: dislikes))
+        }
+    }
+
+    private func chip(_ count: Int, symbol: String, tint: Color) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol)
+            Text("\(count)").monospacedDigit()
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(onImage ? Color.white : tint)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(Capsule().fill(onImage ? Color.black.opacity(0.35) : tint.opacity(0.14)))
+    }
+}

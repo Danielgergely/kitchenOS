@@ -40,6 +40,8 @@ final class SharedPlanService {
     /// Set when the owner stopped sharing or removed this person. Shown once, then cleared.
     private(set) var lostAccessMessage: String?
     private(set) var joined: JoinedPlan?
+    /// This iCloud user's record name: the key of their vote in `SharedMeal.votes`.
+    private(set) var voterKey: String?
 
     @ObservationIgnored private var cache = SharedPlanCache()
     @ObservationIgnored private var cacheKey: String?
@@ -189,7 +191,7 @@ final class SharedPlanService {
             let cachedEntry = cache.entries[id]
             let base: CKRecord
             var savedFullRecord: Bool
-            if let partial = cachedEntry?.recordFromSystemFields() {
+            if edit.vote == nil, let partial = cachedEntry?.recordFromSystemFields() {
                 base = partial
                 savedFullRecord = false
             } else {
@@ -211,6 +213,30 @@ final class SharedPlanService {
             }
             show(error, isOwner: isOwner)
         }
+    }
+
+    /// Sets (+1/-1) or clears (0) this person's vote. Only their own entry is written.
+    func vote(_ value: Int, on id: String, name: String, isOwner: Bool) async {
+        guard let ck else { error = CloudKitAvailability.unavailableMessage; return }
+        do {
+            let key: String
+            if let voterKey {
+                key = voterKey
+            } else {
+                key = try await ck.userRecordID().recordName
+                voterKey = key
+            }
+            let change = SharedMealEdit.VoteChange(key: key, vote: SharedVote(name: name, value: value, at: Date()))
+            await updateMeal(id: id, edit: SharedMealEdit(vote: change), isOwner: isOwner)
+        } catch {
+            show(error, isOwner: isOwner)
+        }
+    }
+
+    /// Loads `voterKey` so the vote sheet can show which entry is this person's.
+    func loadVoterKey() async {
+        guard voterKey == nil, let ck else { return }
+        voterKey = try? await ck.userRecordID().recordName
     }
 
     func deleteMeal(id: String, isOwner: Bool) async {
