@@ -10,13 +10,20 @@ internal import EventKit
 
 struct ShoppingListView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(PantryService.self) private var pantry
     @Query(sort: \ShoppingItem.createdAt, order: .forward) private var items: [ShoppingItem]
-    
+
+    @State private var planSummary: ShoppingListBuilder.Summary?
+    @State private var showsAtHome = false
+
+    private var toBuy: [ShoppingItem] { items.filter { !$0.coveredByPantry } }
+    private var atHome: [ShoppingItem] { items.filter(\.coveredByPantry) }
+
     @State private var exportResult: RemindersService.ExportResult?
     @State private var showExportAlert = false
 
     private var allSelected: Bool {
-        !items.isEmpty && items.allSatisfy { $0.isChecked }
+        !toBuy.isEmpty && toBuy.allSatisfy { $0.isChecked }
     }
     
     var body: some View {
@@ -30,10 +37,11 @@ struct ShoppingListView: View {
                     )
                 } else {
                     Section {
-                        ForEach(items) { item in
+                        ForEach(toBuy) { item in
                             HStack(spacing: 16) {
                                 Button {
                                     item.isChecked.toggle()
+                                    pantry.syncCheckedShoppingItems([item], in: modelContext)
                                     HapticManager.impact(style: .light)
                                 } label: {
                                     Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
@@ -57,15 +65,34 @@ struct ShoppingListView: View {
                             }
                             .padding(.vertical, 4)
                         }
-                        .onDelete(perform: deleteItems)
+                        .onDelete { deleteItems(offsets: $0, from: toBuy) }
                     } header: {
-                        Text("\(items.count) Items")
+                        Text("\(toBuy.count) Items")
+                    }
+
+                    if !atHome.isEmpty {
+                        Section {
+                            DisclosureGroup("Already at home (\(atHome.count))", isExpanded: $showsAtHome) {
+                                ForEach(atHome) { item in
+                                    LabeledContent(item.name, value: "\(item.amount.formatted()) \(item.unit.rawValue)")
+                                }
+                                .onDelete { deleteItems(offsets: $0, from: atHome) }
+                            }
+                        }
                     }
                 }
             }
             .navigationTitle("Shopping List")
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        withAnimation {
+                            planSummary = pantry.rebuildShoppingList(in: modelContext)
+                        }
+                    } label: {
+                        Label("Add Meals from Plan", systemImage: "calendar.badge.plus")
+                    }
+
                     if !items.isEmpty {
                         Button {
                             toggleSelectAll()
@@ -84,7 +111,7 @@ struct ShoppingListView: View {
 
                         Button {
                             Task {
-                                exportResult = await RemindersService.shared.exportToReminders(items: items)
+                                exportResult = await RemindersService.shared.exportToReminders(items: toBuy)
                                 showExportAlert = true
                             }
                         } label: {
@@ -102,11 +129,23 @@ struct ShoppingListView: View {
             .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
                 Task { @MainActor in
                     RemindersService.shared.syncItemsWithReminders(items: items)
+                    pantry.syncCheckedShoppingItems(items, in: modelContext)
                 }
             }
             .onAppear {
                 Task { @MainActor in
                     RemindersService.shared.syncItemsWithReminders(items: items)
+                    pantry.syncCheckedShoppingItems(items, in: modelContext)
+                }
+            }
+            .alert("Added from the week plan", isPresented: Binding(
+                get: { planSummary != nil },
+                set: { if !$0 { planSummary = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                if let planSummary {
+                    Text("\(planSummary.toBuy) to buy, \(planSummary.atHome) already at home.")
                 }
             }
             .alert(exportResult?.alertTitle ?? "", isPresented: $showExportAlert) {
@@ -128,16 +167,17 @@ struct ShoppingListView: View {
     private func toggleSelectAll() {
             let shouldSelect = !allSelected
             withAnimation {
-                for item in items {
+                for item in toBuy {
                     item.isChecked = shouldSelect
                 }
             }
+            pantry.syncCheckedShoppingItems(toBuy, in: modelContext)
             HapticManager.impact(style: .medium)
         }
     
-    private func deleteItems(offsets: IndexSet) {
+    private func deleteItems(offsets: IndexSet, from list: [ShoppingItem]) {
         for index in offsets {
-            modelContext.delete(items[index])
+            modelContext.delete(list[index])
         }
     }
     

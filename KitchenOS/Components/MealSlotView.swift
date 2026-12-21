@@ -22,6 +22,9 @@ struct MealSlotView: View {
     /// True when the recipe is already saved (shows "Owned by Both" badge instead of save button).
     var isAlreadySaved: Bool = false
 
+    /// Deducts the recipe from the pantry; nil when the meal can't be cooked (or already was).
+    var onCooked: (() -> Void)? = nil
+
     var leftoverImageData: Data? = nil
 
     @State private var showingRatingPopover = false
@@ -118,6 +121,17 @@ struct MealSlotView: View {
             }
         }
         .contextMenu {
+            if let onCooked {
+                Button {
+                    onCooked()
+                } label: {
+                    Label("Cooked", systemImage: "frying.pan")
+                }
+            } else if meal?.cookedAt != nil {
+                Label("Cooked", systemImage: "checkmark")
+                    .foregroundStyle(.secondary)
+            }
+
             if let meal = meal, meal.recipe != nil || meal.cookingType == .eatingOut {
                 Button {
                     showingRatingPopover = true

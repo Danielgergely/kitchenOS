@@ -59,6 +59,10 @@ struct WeekPlanView: View {
     @State private var isShowingSharedRecipePicker = false
     @State private var sharedMealToEdit: SharedMealEntry?
 
+    @Environment(PantryService.self) private var pantry
+    @State private var cookedMessage: String?
+    @State private var cookedToastTask: Task<Void, Never>?
+
     var body: some View {
         VStack(spacing: 0) {
             // Loading / error feedback for shared plan mode.
@@ -114,6 +118,16 @@ struct WeekPlanView: View {
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .padding(.top, 4)
                 .background(Color(uiColor: .systemGroupedBackground))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let cookedMessage {
+                CookedToast(message: cookedMessage) {
+                    pantry.undoCook(in: modelContext)
+                    dismissCookedToast()
+                }
+                .padding(.bottom, 24)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -292,6 +306,7 @@ struct WeekPlanView: View {
                 getPlan: { queryDate in plan(for: queryDate) },
                 onRecipeTapped: { recipeToNavigate = $0 },
                 onNotesTapped: { mealForNotes = $0 },
+                onCooked: { markCooked($0) },
                 onPickerTapped: { type, pickerDate in
                     selectedMealTypeForPicker = type
                     selectedDateForPicker = pickerDate
@@ -299,6 +314,26 @@ struct WeekPlanView: View {
                 }
             )
         }
+    }
+
+    private func markCooked(_ meal: PlannedMeal) {
+        guard let record = pantry.cook(meal, in: modelContext) else { return }
+        HapticManager.notification(type: .success)
+        withAnimation(.spring()) {
+            cookedMessage = record.summary ?? "Marked as cooked. Nothing was in the pantry."
+        }
+        cookedToastTask?.cancel()
+        cookedToastTask = Task {
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            dismissCookedToast()
+        }
+    }
+
+    private func dismissCookedToast() {
+        cookedToastTask?.cancel()
+        withAnimation(.spring()) { cookedMessage = nil }
+        pantry.clearUndo()
     }
 
     func plan(for date: Date) -> Day? {
@@ -413,6 +448,7 @@ struct DayColumn: View {
 
     let onRecipeTapped: (Recipe) -> Void
     let onNotesTapped: (PlannedMeal) -> Void
+    let onCooked: (PlannedMeal) -> Void
     let onPickerTapped: (MealType, Date) -> Void
 
     // MARK: - Save to Library
@@ -516,9 +552,36 @@ struct DayColumn: View {
                     return { saveToLibrary(meal: meal) }
                 },
                 isAlreadySaved: plannedMeal.map { isAlreadySaved(meal: $0) } ?? false,
+                onCooked: plannedMeal.flatMap { meal -> (() -> Void)? in
+                    PantryService.shared.canCook(meal) ? { onCooked(meal) } : nil
+                },
                 leftoverImageData: leftoverImage
             )
         }
+    }
+}
+
+// MARK: - Cooked toast
+
+private struct CookedToast: View {
+    let message: String
+    let onUndo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+            Text(message)
+                .font(.subheadline)
+                .lineLimit(2)
+            Button("Undo", action: onUndo)
+                .font(.subheadline.bold())
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(radius: 8, y: 2)
+        .padding(.horizontal)
     }
 }
 
