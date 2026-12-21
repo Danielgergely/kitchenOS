@@ -125,7 +125,10 @@ class RemindersService: ObservableObject {
         return newCalendar
     }
     
-    func syncItemsWithReminders(items: [ShoppingItem]) {
+    /// Returns the items this call checked off.
+    @discardableResult
+    func syncItemsWithReminders(items: [ShoppingItem]) -> [ShoppingItem] {
+        var checked: [ShoppingItem] = []
         // Only check items that actually have a linked reminder ID and aren't checked yet
         let linkedItems = items.filter { $0.reminderId != nil && !$0.isChecked }
         
@@ -137,8 +140,10 @@ class RemindersService: ObservableObject {
                 // If it is checked off in Apple Reminders, check it off in KitchenOS!
                 if reminder.isCompleted {
                     item.isChecked = true
+                    checked.append(item)
                 }
             }
         }
+        return checked
     }
 }

@@ -140,8 +140,9 @@ enum ShoppingListAggregator {
         let key = IngredientNormalizer.canonicalKey(name)
         let density = IngredientCatalog.density(forKey: key)
 
+        // Plan rows are replaced on every rebuild, so manual adds stay separate.
         if let match = existing.first(where: {
-            !$0.isChecked &&
+            !$0.isChecked && !$0.fromPlan &&
             IngredientNormalizer.canonicalKey($0.name) == key &&
             UnitConverter.combine(($0.amount, $0.unit), (amount, unit), density: density) != nil
         }),
@@ -162,7 +163,7 @@ enum ShoppingListAggregator {
     @discardableResult
     static func consolidate(in context: ModelContext) -> Int {
         let items = (try? context.fetch(FetchDescriptor<ShoppingItem>())) ?? []
-        let active = items.filter { !$0.isChecked }
+        let active = items.filter { !$0.isChecked && !$0.fromPlan }
 
         var byKey: [String: [ShoppingItem]] = [:]
         for item in active { byKey[IngredientNormalizer.canonicalKey(item.name), default: []].append(item) }

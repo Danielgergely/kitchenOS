@@ -106,6 +106,7 @@ struct ContentView: View {
             try? await Task.sleep(for: .seconds(2))
             RecordDeduplicator.run(in: modelContext)
             ProfilingEngine.updateLearnedPreferences(context: modelContext)
+            PantryService.shared.rescheduleExpiryReminders(in: modelContext)
         }
         // CloudKit imports can bring in a second copy of a day or of the profile.
         .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: RunLoop.main)) { _ in

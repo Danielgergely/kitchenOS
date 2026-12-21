@@ -318,6 +318,7 @@ struct WeekPlanView: View {
 
     private func markCooked(_ meal: PlannedMeal) {
         guard let record = pantry.cook(meal, in: modelContext) else { return }
+        pantry.rescheduleExpiryReminders(in: modelContext)
         HapticManager.notification(type: .success)
         withAnimation(.spring()) {
             cookedMessage = record.summary ?? "Marked as cooked. Nothing was in the pantry."

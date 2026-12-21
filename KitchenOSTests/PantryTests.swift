@@ -177,6 +177,31 @@ struct PantryStockTests {
         #expect(!lines[6].coveredByPantry)
     }
 
+    @Test func needsMergePerCompatibleUnit() {
+        var needs: [ShoppingListBuilder.Need] = []
+        for n in [need("onion", 2, .piece), need("onions", 100, .g), need("Zwiebeln", 200, .g)] {
+            ShoppingListBuilder.add(n, to: &needs)
+        }
+        #expect(needs.count == 2)
+        #expect(needs[1].amount == 300 && needs[1].unit == .g)
+    }
+
+    @Test func manualAddsDontMergeIntoPlanRows() {
+        let planRow = ShoppingItem(name: "cream", amount: 2, unit: .dl)
+        planRow.fromPlan = true
+        planRow.coveredByPantry = true
+        context.insert(planRow)
+        let manual = ShoppingListAggregator.add(name: "cream", amount: 1, unit: .dl, to: context)
+        #expect(manual !== planRow && planRow.amount == 2)
+        #expect(ShoppingListAggregator.consolidate(in: context) == 0)
+    }
+
+    @Test func aRoundingDustRemainderCountsAsCovered() {
+        let lines = ShoppingListBuilder.subtract([need("cream", 200.001, .ml)],
+                                                 stock: [StockEntry(key: "cream", amount: 2, unit: .dl)])
+        #expect(lines[0].coveredByPantry)
+    }
+
     @Test func stockIsUsedOnlyOnce() {
         let lines = ShoppingListBuilder.subtract(
             [need("cream", 3, .dl), need("cream", 300, .ml)],
@@ -290,12 +315,20 @@ struct PantryStockTests {
         _ = try #require(PantryCooking.cook(meal(on: 0, [("milk", 1.1, .l)]), in: context, now: now))
         #expect(pantry().count == 1)
         #expect(pantry().first === newer)
-        #expect(abs(newer.amount - 0.1) < 0.001 && newer.unit == .l)
+        #expect(abs(UnitConverter.toBase(newer.amount, newer.unit) - 100) < 0.01)
 
         let record = try #require(PantryCooking.cook(meal(on: 1, [("milk", 5, .l), ("eggs", 3, .piece)]), in: context, now: now))
         #expect(pantry().isEmpty)
         #expect(record.used.count == 1)
         #expect(abs(record.used[0].amount - 0.1) < 0.001 && record.used[0].unit == .l)
+    }
+
+    @Test func smallRemaindersAreKeptInAReadableUnit() throws {
+        let rice = add("rice", 1, .kg)
+        let milk = add("milk", 1, .l)
+        _ = try #require(PantryCooking.cook(meal(on: 0, [("rice", 996, .g), ("milk", 1, .tsp)]), in: context, now: now))
+        #expect(rice.amount == 4 && rice.unit == .g)
+        #expect(abs(UnitConverter.toBase(milk.amount, milk.unit) - 995.07) < 0.01)
     }
 
     @Test func serviceOnlyCooksHomeCookedRecipeMeals() {

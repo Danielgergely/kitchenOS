@@ -278,11 +278,13 @@ enum PantryStock {
             if !snapshots.contains(where: { $0.id == item.id }) { snapshots.append(PantryItemSnapshot(item)) }
             let taken = min(available, needed)
             needed -= taken
-            let left = item.amount - takenInItemUnit
-            if left <= max(item.amount, 1) * 1e-6 {
+            let leftBase = UnitConverter.toBase(item.amount - takenInItemUnit, item.unit)
+            let left = UnitConverter.display(base: max(0, leftBase), like: item.unit)
+            if left.amount <= 0 {
                 context.delete(item)
             } else {
-                item.amount = UnitConverter.rounded(left)
+                item.amount = left.amount
+                item.unit = left.unit
             }
         }
         return amount - needed
@@ -402,7 +404,10 @@ enum ShoppingListBuilder {
     static func add(_ need: Need, to needs: inout [Need]) {
         let key = IngredientNormalizer.canonicalKey(need.name)
         let density = IngredientCatalog.density(forKey: key)
-        if let index = needs.firstIndex(where: { IngredientNormalizer.canonicalKey($0.name) == key }),
+        if let index = needs.firstIndex(where: {
+            IngredientNormalizer.canonicalKey($0.name) == key
+                && UnitConverter.combine(($0.amount, $0.unit), (need.amount, need.unit), density: density) != nil
+        }),
            let merged = UnitConverter.combine((needs[index].amount, needs[index].unit), (need.amount, need.unit), density: density) {
             needs[index].amount = merged.amount
             needs[index].unit = merged.unit
@@ -433,7 +438,7 @@ enum ShoppingListBuilder {
                 let takenInEntryUnit = UnitConverter.convert(taken, from: need.unit, to: entry.unit, density: density) ?? 0
                 remaining[index].amount = max(0, entry.amount - takenInEntryUnit)
             }
-            if missing <= max(need.amount, 1) * 1e-6 {
+            if UnitConverter.rounded(missing) <= 0 {
                 return Line(name: need.name, amount: need.amount, unit: need.unit, coveredByPantry: true)
             }
             return Line(name: need.name, amount: UnitConverter.rounded(missing), unit: need.unit, coveredByPantry: false)

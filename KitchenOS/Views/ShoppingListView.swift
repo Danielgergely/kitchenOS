@@ -128,14 +128,14 @@ struct ShoppingListView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
                 Task { @MainActor in
-                    RemindersService.shared.syncItemsWithReminders(items: items)
-                    pantry.syncCheckedShoppingItems(items, in: modelContext)
+                    let checked = RemindersService.shared.syncItemsWithReminders(items: items)
+                    pantry.syncCheckedShoppingItems(checked, in: modelContext)
                 }
             }
             .onAppear {
                 Task { @MainActor in
-                    RemindersService.shared.syncItemsWithReminders(items: items)
-                    pantry.syncCheckedShoppingItems(items, in: modelContext)
+                    let checked = RemindersService.shared.syncItemsWithReminders(items: items)
+                    pantry.syncCheckedShoppingItems(checked, in: modelContext)
                 }
             }
             .alert("Added from the week plan", isPresented: Binding(
