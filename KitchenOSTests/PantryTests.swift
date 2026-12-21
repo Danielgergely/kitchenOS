@@ -304,6 +304,31 @@ struct PantryStockTests {
         #expect(PantryCooking.cook(meal, in: context, now: now) != nil)    // can cook again after undo
     }
 
+    @Test func undoAfterTheMealWasDeletedRestoresStockWithoutTouchingTheMeal() throws {
+        let cream = add("cream", 500, .ml)
+        let meal = meal(on: 0, [("cream", 2, .dl)])
+        try context.save()
+        let record = try #require(PantryCooking.cook(meal, in: context, now: now))
+        context.delete(meal)
+        try context.save()
+
+        PantryCooking.undo(record, in: context)
+        #expect(cream.amount == 500)
+        #expect(try context.fetch(FetchDescriptor<PlannedMeal>()).isEmpty)
+    }
+
+    @Test func deletingTheCookedMealClearsItsUndo() throws {
+        add("cream", 500, .ml)
+        let cooked = meal(on: 0, [("cream", 2, .dl)])
+        let other = meal(on: 1, [("cream", 1, .dl)])
+        let service = PantryService.shared
+        _ = try #require(service.cook(cooked, in: context))
+        service.mealWillBeDeleted(other)
+        #expect(service.lastCook != nil)
+        service.mealWillBeDeleted(cooked)
+        #expect(service.lastCook == nil)
+    }
+
     @Test func cookUsesSoonestFirstAndNeverGoesBelowZero() throws {
         let older = PantryItem(name: "milk", amount: 2, unit: .dl, area: .fridge, useBy: day(1))
         let newer = PantryItem(name: "milk", amount: 1, unit: .l, area: .fridge, useBy: day(8))

@@ -128,6 +128,10 @@ final class PantryService {
 
     func clearUndo() { lastCook = nil }
 
+    func mealWillBeDeleted(_ meal: PlannedMeal) {
+        if lastCook?.mealID == meal.persistentModelID { lastCook = nil }
+    }
+
     // MARK: Shopping list
 
     @discardableResult

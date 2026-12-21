@@ -19,6 +19,7 @@ enum MealSlotEditor {
             if let meal = existing.meal(for: type) {
                 for twin in existing.plannedMeals ?? [] where twin.type == type && twin !== meal {
                     existing.plannedMeals?.removeAll { $0 === twin }
+                    PantryService.shared.mealWillBeDeleted(twin)
                     context.delete(twin)
                 }
                 return meal

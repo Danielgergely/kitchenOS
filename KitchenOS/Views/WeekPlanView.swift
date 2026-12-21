@@ -589,6 +589,7 @@ struct DayColumn: View {
             Button("Remove", role: .destructive) {
                 guard let meal = mealPendingDelete else { return }
                 let type = meal.type
+                PantryService.shared.mealWillBeDeleted(meal)
                 withAnimation(.spring()) {
                     modelContext.delete(meal)
                     expandedSlots.remove(type)

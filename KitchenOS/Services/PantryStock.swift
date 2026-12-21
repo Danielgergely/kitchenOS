@@ -401,7 +401,11 @@ enum PantryCooking {
                 context.insert(snapshot.makeItem())
             }
         }
-        if let meal = context.model(for: record.mealID) as? PlannedMeal {
+        // `model(for:)` would hand back a dead object for a deleted meal.
+        let id = record.mealID
+        var descriptor = FetchDescriptor<PlannedMeal>(predicate: #Predicate { $0.persistentModelID == id })
+        descriptor.fetchLimit = 1
+        if let meal = try? context.fetch(descriptor).first, !meal.isDeleted {
             meal.cookedAt = nil
         }
     }
