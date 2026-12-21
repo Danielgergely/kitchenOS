@@ -8,6 +8,7 @@ import SwiftUI
 import SwiftData
 
 struct FilterSelectorPopover: View {
+    @Environment(\.dismiss) private var dismiss
     var selectedTags: Binding<[Tag]>?
     var selectedFoodTypes: Binding<[FoodType]>?
     
@@ -40,9 +41,19 @@ struct FilterSelectorPopover: View {
             }
             .navigationTitle("Filters")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Clear") {
+                        selectedTags?.wrappedValue = []
+                        selectedFoodTypes?.wrappedValue = []
+                    }
+                    .disabled((selectedTags?.wrappedValue.isEmpty ?? true) && (selectedFoodTypes?.wrappedValue.isEmpty ?? true))
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
-        .presentationCompactAdaptation(.popover)
-        .frame(minWidth: 300, minHeight: 400)
     }
 }
 private struct FoodTypeRow: View {

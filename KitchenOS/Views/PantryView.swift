@@ -198,7 +198,7 @@ private struct PantryRow: View {
     private var quantity: String {
         if item.isOut { return "Ran out" }
         if item.isStaple { return "Staple" }
-        return "\(item.amount.formatted()) \(item.unit.rawValue)"
+        return item.unit.quantity(item.amount)
     }
 
     private func useByColor(_ date: Date) -> Color {

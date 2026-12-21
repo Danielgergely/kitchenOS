@@ -46,7 +46,7 @@ struct PackSize: Equatable {
     /// "250 ml", "8 pieces", "1 bunch (30 g)".
     var description: String {
         let number = amount.formatted(.number.precision(.fractionLength(0...1)))
-        let size = unit == .piece ? (amount == 1 ? "1 piece" : "\(number) pieces") : "\(number) \(unit.rawValue)"
+        let size = "\(number) \(unit.label(for: amount))"
         guard let label else { return size }
         return amount == 1 && unit == .piece ? "1 \(label)" : "1 \(label) (\(size))"
     }

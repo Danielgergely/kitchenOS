@@ -72,7 +72,7 @@ class RemindersService: ObservableObject {
             for item in items {
                 let reminder = EKReminder(eventStore: store)
                 let amountPrefix = item.amount > 0 ? "\(item.amount) " : ""
-                let unitPart = item.amount > 0 ? "\(item.unit.rawValue) " : ""
+                let unitPart = item.amount > 0 ? "\(item.unit.label(for: item.amount)) " : ""
                 reminder.title = "\(amountPrefix)\(unitPart)\(item.name)"
                 reminder.calendar = targetList
 

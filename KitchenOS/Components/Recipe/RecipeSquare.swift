@@ -32,11 +32,7 @@ struct RecipeSquare: View {
                             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                             .clipped()
                     } else {
-                        Color(uiColor: .secondarySystemBackground)
-                        Image(systemName: "fork.knife")
-                            .font(.largeTitle)
-                            .foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        RecipePlaceholder(type: recipe.type)
                     }
                     
                     // Infos background
@@ -45,10 +41,10 @@ struct RecipeSquare: View {
                     // Text block
                     VStack(alignment: .leading, spacing: 2) {
                         Text(recipe.title)
-                            .font(.subheadline)
-                            .fontWeight(.bold)
+                            .font(.subheadline.weight(.bold))
                             .foregroundStyle(.white)
                             .lineLimit(2)
+                            .minimumScaleFactor(0.85)
                         
                         // Rating
                         if let rating = recipe.averageRating {
@@ -63,17 +59,7 @@ struct RecipeSquare: View {
                             .padding(.bottom, 2)
                         }
                         
-                        HStack  {
-                            Label("\(recipe.prepTime.totalMinutes) min", systemImage: "clock")
-                            
-                            Spacer()
-                            
-                            Text(recipe.type.rawValue)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 2)
-                                .background(Color(uiColor: .tertiarySystemFill))
-                                .clipShape(Capsule())
-                        }
+                        Label("\(recipe.prepTime.totalMinutes) min", systemImage: "clock")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.9))
                     }
@@ -85,12 +71,14 @@ struct RecipeSquare: View {
                         Button {
                             showingRemoveConfirmation = true
                         } label: {
-                            Image(systemName: "minus.circle")
+                            Image(systemName: "minus.circle.fill")
                                 .font(.title2)
-                                .foregroundStyle(.red, .red)
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, .red)
                                 .shadow(radius: 2)
-                                .padding(8)
+                                .frame(minWidth: 44, minHeight: 44)
                         }
+                        .accessibilityLabel("Remove from cookbook")
                         .buttonStyle(.plain)
                     } else if recipe.book != nil {
                         Image("cooking.book")
@@ -101,12 +89,12 @@ struct RecipeSquare: View {
                             .padding(8)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .strokeBorder(Color.primary.opacity(0.15), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
                 )
-                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                .accessibilityElement(children: .combine)
                 .contextMenu {
                     Button {
                         showingPlanner = true

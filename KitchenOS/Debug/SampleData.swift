@@ -27,19 +27,32 @@ enum SampleData {
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
 
-        func recipe(_ title: String, minutes: Int, servings: Int, _ ingredients: [(String, Double, Unit, Category)]) -> Recipe {
-            let r = Recipe(title: title, prepTime: PreparationTime(prepTime: minutes / 3, cookingTime: minutes - minutes / 3))
+        func recipe(_ title: String, minutes: Int, servings: Int, type: FoodType = .mainDish, _ ingredients: [(String, Double, Unit, Category)]) -> Recipe {
+            let r = Recipe(title: title, summary: "A reliable favourite for busy weeknights.", instructions: steps(title), type: type, prepTime: PreparationTime(prepTime: minutes / 3, cookingTime: minutes - minutes / 3))
             r.servings = servings
             r.ingredients = ingredients.map { Ingredient(id: UUID(), name: $0.0, amount: $0.1, unit: $0.2, category: $0.3, tags: []) }
             context.insert(r)
             return r
         }
-        let porridge = recipe("Overnight Oats with Berries", minutes: 10, servings: 2, [("Rolled oats", 100, .g, .breadsAndCerials), ("Milk", 3, .dl, .diary), ("Blueberries", 150, .g, .produce)])
-        let salad = recipe("Greek Salad with Feta", minutes: 15, servings: 2, [("Cucumber", 1, .piece, .produce), ("Tomato", 4, .piece, .produce), ("Feta", 200, .g, .diary)])
+        func steps(_ title: String) -> String {
+            """
+            Prepare and measure all ingredients before you start.
+            Heat a large pan over medium heat and add a splash of oil.
+            Cook the main ingredients for 8 to 10 minutes, stirring now and then, until golden.
+            Season with salt and pepper, taste, and adjust.
+            Serve warm, straight from the pan.
+            """
+        }
+        let porridge = recipe("Overnight Oats with Berries", minutes: 10, servings: 2, type: .snack, [("Rolled oats", 100, .g, .breadsAndCerials), ("Milk", 3, .dl, .diary), ("Blueberries", 150, .g, .produce)])
+        let salad = recipe("Greek Salad with Feta", minutes: 15, servings: 2, type: .salad, [("Cucumber", 1, .piece, .produce), ("Tomato", 4, .piece, .produce), ("Feta", 200, .g, .diary)])
         let pasta = recipe("Spaghetti alla Puttanesca", minutes: 30, servings: 4, [("Spaghetti", 400, .g, .pastaRiceAndBeans), ("Canned tomatoes", 400, .g, .cannedFoodsAndSoups), ("Olives", 100, .g, .food)])
-        let curry = recipe("Chickpea Coconut Curry", minutes: 40, servings: 4, [("Chickpeas", 400, .g, .cannedFoodsAndSoups), ("Coconut milk", 400, .ml, .food), ("Spinach", 200, .g, .produce)])
+        let curry = recipe("Chickpea Coconut Curry", minutes: 40, servings: 4, type: .soup, [("Chickpeas", 400, .g, .cannedFoodsAndSoups), ("Coconut milk", 400, .ml, .food), ("Spinach", 200, .g, .produce)])
         let salmon = recipe("Baked Salmon with Potatoes", minutes: 45, servings: 2, [("Salmon fillet", 300, .g, .seaFood), ("Potatoes", 600, .g, .produce), ("Lemon", 1, .piece, .produce)])
         let tacos = recipe("Black Bean Tacos", minutes: 25, servings: 4, [("Tortillas", 8, .piece, .bakery), ("Black beans", 400, .g, .cannedFoodsAndSoups), ("Avocado", 2, .piece, .produce)])
+
+        _ = recipe("Lemon Cheesecake", minutes: 60, servings: 8, type: .desert, [("Cream cheese", 400, .g, .diary), ("Lemon", 2, .piece, .produce), ("Digestive biscuits", 200, .g, .bakery)])
+        _ = recipe("Garlic Bread", minutes: 15, servings: 4, type: .side, [("Baguette", 1, .piece, .bakery), ("Butter", 80, .g, .diary), ("Garlic", 4, .piece, .produce)])
+        _ = recipe("Bruschetta", minutes: 15, servings: 4, type: .starter, [("Tomato", 4, .piece, .produce), ("Baguette", 1, .piece, .bakery), ("Basil", 1, .pack, .produce)])
 
         // (day offset, [(slot, recipe or custom title, cooking type)])
         let plan: [(Int, [(MealType, Recipe?, String?, CookingType)])] = [
@@ -79,12 +92,34 @@ enum SampleData {
         let stock: [(String, Double, Unit, PantryArea, Int?)] = [
             ("Spaghetti", 500, .g, .cupboard, nil), ("Olive oil", 700, .ml, .cupboard, nil), ("Eggs", 6, .piece, .fridge, 9),
             ("Butter", 250, .g, .fridge, 14), ("Chicken breast", 400, .g, .freezer, 60), ("Paprika", 40, .g, .spices, nil),
+            ("Fresh cream", 250, .ml, .fridge, 1), ("Spinach", 150, .g, .fridge, 2), ("Yoghurt", 4, .piece, .fridge, 5),
+            ("Frozen peas", 500, .g, .freezer, 120), ("Cumin", 30, .g, .spices, nil), ("Rice", 1, .kg, .cupboard, nil),
+            ("Bananas", 3, .piece, .cupboard, 0),
         ]
         for (name, amount, unit, area, days) in stock {
             context.insert(PantryItem(name: name, amount: amount, unit: unit, area: area,
                                       useBy: days.flatMap { cal.date(byAdding: .day, value: $0, to: today) }))
         }
+        let salt = PantryItem(name: "Salt", amount: 1, unit: .pack, area: .cupboard, isStaple: true)
+        let flour = PantryItem(name: "Flour", amount: 0, unit: .kg, area: .cupboard, isStaple: true)
+        flour.isOut = true
+        context.insert(salt)
+        context.insert(flour)
         try? context.save()
     }
+
+    /// Sample receipt for the review screen (`-debugScreen receipt`).
+    static var sampleReceipt: ReceiptScanResult {
+        ReceiptScanResult(candidates: [
+            ReceiptCandidate(name: "Fresh cream", amount: 250, unit: .ml, area: .fridge, sourceLine: "M-Bud Rahm 2.5dl"),
+            ReceiptCandidate(name: "Cucumber", amount: 2, unit: .piece, area: .fridge, sourceLine: "Gurken"),
+            ReceiptCandidate(name: "Spaghetti", amount: 500, unit: .g, area: .cupboard, sourceLine: "Spaghetti 500g"),
+            ReceiptCandidate(name: "Chicken breast", amount: 400, unit: .g, area: .freezer, keepsDays: 90, sourceLine: "Pouletbrust"),
+            ReceiptCandidate(name: "Carrier bag", amount: 1, unit: .piece, area: .cupboard, isFood: false, sourceLine: "Tragtasche"),
+            ReceiptCandidate(name: "Dishwasher tabs", amount: 1, unit: .pack, area: .cupboard, isFood: false, sourceLine: "Spuelmaschinen Tabs"),
+        ], source: .rules, notice: nil)
+    }
+
+    static var screen: String? { UserDefaults.standard.string(forKey: "debugScreen") }
 }
 #endif

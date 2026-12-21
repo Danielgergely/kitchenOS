@@ -77,7 +77,7 @@ struct ShoppingListView: View {
                         Section {
                             DisclosureGroup("Already at home (\(atHome.count))", isExpanded: $showsAtHome) {
                                 ForEach(atHome) { item in
-                                    LabeledContent(item.name, value: "\(item.amount.formatted()) \(item.unit.rawValue)")
+                                    LabeledContent(item.name, value: item.unit.quantity(item.amount))
                                 }
                                 .onDelete { deleteItems(offsets: $0, from: atHome) }
                             }
@@ -207,7 +207,7 @@ struct ShoppingListView: View {
                         .font(.headline)
                         .strikethrough(item.isChecked)
                         .foregroundStyle(item.isChecked ? .secondary : .primary)
-                    Text("\(item.amount, format: .number) \(item.unit.rawValue)")
+                    Text(item.unit.quantity(item.amount))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

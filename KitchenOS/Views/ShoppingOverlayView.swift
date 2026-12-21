@@ -56,7 +56,7 @@ struct ShoppingOverlayView: View {
                     } else {
                         List {
                             ForEach(items) { item in
-                                Text("\(item.amount, format: .number) \(item.unit.rawValue) \(item.name)")
+                                Text("\(item.unit.quantity(item.amount)) \(item.name)")
                             }
                             .onDelete(perform: deleteItems)
                         }
@@ -165,7 +165,7 @@ struct ShoppingOverlayView: View {
             List {
                 ForEach(items) { item in
                     HStack {
-                        Text("\(item.amount, format: .number) \(item.unit.rawValue) \(item.name)")
+                        Text("\(item.unit.quantity(item.amount)) \(item.name)")
                         Spacer()
                     }
                     .listRowBackground(Color.clear)

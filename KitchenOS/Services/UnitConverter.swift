@@ -20,6 +20,21 @@ enum Measure {
 }
 
 extension Unit {
+    /// Unit word for `amount`: counted units pluralize ("1 piece", "4 pieces"), measures stay abbreviated.
+    func label(for amount: Double) -> String {
+        switch self {
+        case .piece: return amount == 1 ? "piece" : "pieces"
+        case .slice: return amount == 1 ? "slice" : "slices"
+        case .pack: return amount == 1 ? "pack" : "packs"
+        default: return rawValue
+        }
+    }
+
+    /// "250 g", "1 piece", "4 pieces".
+    func quantity(_ amount: Double, fractionDigits: ClosedRange<Int> = 0...2) -> String {
+        "\(amount.formatted(.number.precision(.fractionLength(fractionDigits)))) \(label(for: amount))"
+    }
+
     var dimension: Measure {
         switch self {
         case .mg, .g, .kg, .lbs, .oz:        return .mass

@@ -35,3 +35,41 @@ enum FoodType: String, Codable, CaseIterable {
         }
     }
 }
+
+import SwiftUI
+
+extension FoodType {
+    /// Placeholder tint for recipes without a photo.
+    var tint: Color {
+        switch self {
+        case .starter: return .orange
+        case .soup: return .red
+        case .salad: return .mint
+        case .mainDish: return .green
+        case .desert: return .pink
+        case .snack: return .yellow
+        case .side: return .brown
+        case .other: return .indigo
+        }
+    }
+}
+
+/// Soft tinted stand-in for a missing recipe photo.
+struct RecipePlaceholder: View {
+    let type: FoodType
+    var iconSize: CGFloat = 44
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [type.tint.opacity(0.32), type.tint.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Image(type.info.icon)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: iconSize, height: iconSize)
+                .foregroundStyle(type.tint.opacity(0.85))
+                .padding(.bottom, iconSize * 0.5)
+        }
+        .accessibilityHidden(true)
+    }
+}

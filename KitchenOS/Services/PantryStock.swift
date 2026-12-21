@@ -365,7 +365,7 @@ enum PantryCooking {
         let amount = usage.amount.formatted(.number.precision(.fractionLength(0...2)))
         switch usage.unit {
         case .piece: return "\(amount) \(usage.name)"
-        default: return "\(amount) \(usage.unit.rawValue) \(usage.name)"
+        default: return "\(amount) \(usage.unit.label(for: usage.amount)) \(usage.name)"
         }
     }
 }

@@ -165,7 +165,7 @@ enum LeftoverText {
         switch leftover.unit.dimension {
         case .mass, .volume:
             let shown = UnitConverter.display(base: UnitConverter.toBase(leftover.amount, leftover.unit), like: leftover.unit)
-            return "\(shown.amount.formatted(.number.precision(.fractionLength(0...1)))) \(shown.unit.rawValue)"
+            return shown.unit.quantity(shown.amount, fractionDigits: 0...1)
         case .count:
             let number = leftover.amount.formatted(.number.precision(.fractionLength(0...1)))
             return leftover.amount == 1 ? "1 piece" : "\(number) pieces"

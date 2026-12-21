@@ -46,7 +46,7 @@ struct SmartInstructionText: View {
                 attributedString[rangeInAttributed].backgroundColor = Color.blue.opacity(0.15)
                 
                 // --- CREATE THE SUFFIX ---
-                let suffix = " (\(match.ingredient.amount.formatted()) \(match.ingredient.unit.rawValue))"
+                let suffix = " (\(match.ingredient.unit.quantity(match.ingredient.amount)))"
                 var amountString = AttributedString(suffix)
                 amountString.foregroundColor = .secondary
                 amountString.font = .caption2.bold()
