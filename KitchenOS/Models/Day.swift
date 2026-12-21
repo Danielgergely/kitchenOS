@@ -21,6 +21,8 @@ final class Day {
     }
     
     func meal(for type: MealType) -> PlannedMeal? {
-        return plannedMeals?.first { $0.type == type }
+        // Merged duplicates can leave two meals in one slot; pick the same one on every device.
+        plannedMeals?.filter { $0.type == type }
+            .min { RecordDeduplicator.mealSignature($0) < RecordDeduplicator.mealSignature($1) }
     }
 }

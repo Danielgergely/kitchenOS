@@ -18,6 +18,9 @@ enum RecordDeduplicator {
     /// Strict ordering on synced fields; `false` both ways means indistinguishable.
     static func dayPrecedes(_ a: Day, _ b: Day) -> Bool {
         if a.date != b.date { return a.date < b.date }
+        // More meals first, so adding a meal to the canonical copy never hands that role to an empty twin.
+        let ma = a.plannedMeals?.count ?? 0, mb = b.plannedMeals?.count ?? 0
+        if ma != mb { return ma > mb }
         if (a.note ?? "") != (b.note ?? "") { return (a.note ?? "") < (b.note ?? "") }
         return mealSignature(a) < mealSignature(b)
     }
@@ -26,7 +29,7 @@ enum RecordDeduplicator {
         (day.plannedMeals ?? []).map(mealSignature).sorted().joined(separator: "\u{1E}")
     }
 
-    private static func mealSignature(_ meal: PlannedMeal) -> String {
+    static func mealSignature(_ meal: PlannedMeal) -> String {
         [
             meal.type.rawValue,
             meal.recipe?.id.uuidString ?? "",

@@ -113,4 +113,16 @@ struct RecordDeduplicatorTests {
         #expect(prefs[0].maxPrepTimeMinutes == 30)
         #expect(Set(prefs[0].allergies) == ["Peanut", "Gluten"])
     }
+
+    @Test func canonicalDayStaysPutWhenAMealIsAdded() throws {
+        let start = Calendar.current.startOfDay(for: Date())
+        let a = day(start), b = day(start)
+        let canonical = try #require(RecordDeduplicator.canonicalDay(in: [a, b], for: start))
+        let meal = PlannedMeal(type: .dinner, day: canonical, title: "Soup")
+        context.insert(meal)
+        canonical.plannedMeals?.append(meal)
+
+        #expect(RecordDeduplicator.canonicalDay(in: [a, b], for: start) === canonical)
+        #expect(RecordDeduplicator.canonicalDay(in: [b, a], for: start) === canonical)
+    }
 }
