@@ -20,7 +20,7 @@ struct MostCookedWidget: View {
                 // MARK: Header
                 HStack {
                     Label("Most Cooked", systemImage: "flame.fill")
-                        .font(size == .small ? .caption2.bold() : .caption.bold())
+                        .font(.caption.bold())
                         .foregroundStyle(.pink)
                         .textCase(.uppercase)
                         .lineLimit(1)

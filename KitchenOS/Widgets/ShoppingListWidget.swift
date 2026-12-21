@@ -18,28 +18,10 @@ struct ShoppingListWidget: View {
             title: "Shopping",
             subtitle: items.isEmpty ? "All caught up!" : "\(items.count) items"
         ) {
-            // Main Content
-            ZStack {
-                Circle().fill(Color.orange.opacity(0.1))
-                Image(systemName: "cart")
-                    .font(.title)
-                    .foregroundStyle(.orange)
-            }
-            .overlay(alignment: .topTrailing) {
-                // Show the red badge if we have items
-                if !items.isEmpty {
-                    Text("\(items.count)")
-                        .font(.caption2.bold())
-                        .foregroundStyle(.white)
-                        .padding(6)
-                        .background(Color.red)
-                        .clipShape(Circle())
-                        .offset(x: 4, y: -4)
-                }
-            }
-        } extraStats: {
-            // Extra Stats
             if !items.isEmpty {
+                Text("\(items.count)")
+                    .font(.system(size == .large ? .largeTitle : .title, design: .rounded, weight: .bold))
+                    .accessibilityLabel(items.count == 1 ? "1 item to buy" : "\(items.count) items to buy")
                 VStack(alignment: .leading, spacing: 4) {
                     // Show more items if it's a large widget, fewer if small
                     let displayCount = size == .small ? 2 : 4

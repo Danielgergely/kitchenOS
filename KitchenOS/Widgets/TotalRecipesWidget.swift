@@ -18,14 +18,6 @@ struct TotalRecipesWidget: View {
             title: "Total Recipes",
             subtitle: recipeCount == 0 ? "Add your first recipe" : "In your library"
         ) {
-            // Main Content
-            ZStack {
-                Circle().fill(Color.indigo.opacity(0.1))
-                Image(systemName: "book.pages.fill")
-                    .font(.title)
-                    .foregroundStyle(.indigo)
-            }
-        } extraStats: {
             // Extra Stats
             Text("\(recipeCount)")
                 .font(.system(size == .large ? .largeTitle : .title, design: .rounded, weight: .bold))

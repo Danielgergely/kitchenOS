@@ -59,6 +59,8 @@ enum CompactTab: Hashable {
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Query(filter: #Predicate<ShoppingItem> { $0.isChecked == false }) private var pendingShopping: [ShoppingItem]
+    private var pendingShoppingCount: Int { pendingShopping.count }
 
     // `selectedItem` is the one source of truth; the tab bar and the sidebar are views onto it,
     // so folding or unfolding a Duo keeps the screen.
@@ -127,11 +129,11 @@ struct ContentView: View {
             }
             Tab("Recipes", systemImage: NavigationItem.recipes.icon, value: CompactTab.recipes) {
                 RecipeLibraryView()
-                    .overlay(alignment: .bottomTrailing) { ShoppingOverlayView() }
             }
             Tab("Shopping", systemImage: NavigationItem.shopping.icon, value: CompactTab.shopping) {
                 ShoppingListView()
             }
+            .badge(pendingShoppingCount)
             Tab("Pantry", systemImage: NavigationItem.pantry.icon, value: CompactTab.pantry) {
                 PantryView()
             }

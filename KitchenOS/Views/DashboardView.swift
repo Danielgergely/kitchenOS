@@ -42,6 +42,7 @@ struct DashboardView: View {
     
     @State private var selectedSlotIndex: Int?
     @State private var showingWidgetPicker = false
+    @State private var isEditing = false
     
     private var isCompact: Bool { sizeClass == .compact }
 
@@ -60,6 +61,11 @@ struct DashboardView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Dashboard")
         .navigationBarTitleDisplayMode(isCompact ? .inline : .automatic)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(isEditing ? "Done" : "Edit") { withAnimation { isEditing.toggle() } }
+            }
+        }
         .sheet(isPresented: $showingWidgetPicker) {
             WidgetSelectorSheet(showsSizePicker: !isCompact, hidden: isCompact ? placedWidgets : []) { selectedWidget, selectedSize in
                 if isCompact {
@@ -97,14 +103,14 @@ struct DashboardView: View {
                 ForEach(Array(widgetLayout.enumerated()), id: \.offset) { index, slot in
                     if case .widget(let type, _) = slot {
                         renderWidget(type, size: .medium)
-                            .frame(height: cardHeight)
+                            .frame(minHeight: cardHeight)
                             .contextMenu {
                                 Button("Remove", systemImage: "minus.circle", role: .destructive) { removeWidget(at: index) }
                             }
                     }
                 }
 
-                if placedWidgets.count < DashboardWidget.allCases.count {
+                if isEditing, placedWidgets.count < DashboardWidget.allCases.count {
                     Button {
                         showingWidgetPicker = true
                     } label: {
@@ -139,6 +145,7 @@ struct DashboardView: View {
             let isLandscape = geo.size.width > geo.size.height
             let spacing: CGFloat = 16
             
+            ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 headerSection
                 
@@ -148,11 +155,13 @@ struct DashboardView: View {
                     TodayWidget(meals: allMeals, isLandscape: isLandscape)
                         .frame(
                             width: isLandscape ? (geo.size.width - spacing) * 0.4 : nil,
-                            height: isLandscape ? nil : (geo.size.height - spacing) * 0.4
+                            height: nil
                         )
+                        .fixedSize(horizontal: false, vertical: !isLandscape)
                     
                     Grid(horizontalSpacing: spacing, verticalSpacing: spacing) {
                         ForEach(0..<3, id: \.self) { row in
+                            if isEditing || rowHasWidget(row) {
                             GridRow {
                                 ForEach(0..<3, id: \.self) { col in
                                     let index = row * 3 + col
@@ -165,17 +174,23 @@ struct DashboardView: View {
                                     }
                                 }
                             }
+                            }
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity)
             }
             .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
+            }
         }
     }
     
+    private func rowHasWidget(_ row: Int) -> Bool {
+        (0..<3).contains { if case .widget = widgetLayout[row * 3 + $0] { true } else { false } }
+    }
+
     // MARK: - Widget Slot Helper
     @ViewBuilder
     private func widgetSlot(index: Int, slot: DashboardSlot) -> some View {
@@ -184,6 +199,7 @@ struct DashboardView: View {
             case .widget(let widgetType, let size):
                 renderWidget(widgetType, size: size)
             case .empty, .spanned:
+                if isEditing {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(Color(uiColor: .secondarySystemGroupedBackground))
                     .overlay {
@@ -193,10 +209,16 @@ struct DashboardView: View {
                             .accessibilityLabel("Add widget")
                     }
                     .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
+                } else {
+                    Color.clear
+                }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .frame(height: 220)
+        .contentShape(Rectangle())
         .onTapGesture {
+            guard isEditing else { return }
             selectedSlotIndex = index
             showingWidgetPicker = true
         }
