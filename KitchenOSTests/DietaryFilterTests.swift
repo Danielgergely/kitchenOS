@@ -117,6 +117,18 @@ struct DietaryFilterTests {
         ("Sojasauce", "soy"),
         ("Sesamöl", "sesame"),
         ("Knollensellerie", "Sellerie"),
+        ("Cremefine", "dairy"),
+        ("Vollei", "egg"),
+        ("cheesecake", "dairy"),
+        ("buttercream", "dairy"),
+        ("flatbread", "gluten"),
+        ("gingerbread", "wheat"),
+        ("grated cheese", "dairy products"),
+        ("butter", "cow's milk"),
+        ("walnuts", "tree nuts and peanuts"),
+        ("peanut sauce", "tree nuts and peanuts"),
+        ("Haselnüsse", "Nüsse und Erdnüsse"),
+        ("Weizenmehl", "Glutenintoleranz"),
     ])
     func unsafeIsExcluded(ingredient: String, allergy: String) {
         #expect(!ok([ingredient], allergies: [allergy]), "\(ingredient) passed a \(allergy) allergy")

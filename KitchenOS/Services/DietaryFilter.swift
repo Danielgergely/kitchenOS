@@ -133,14 +133,16 @@ enum DietaryFilter {
         for entry in allergies {
             let key = phraseKey(entry)
             if key.isEmpty { continue }
-            if let family = families[key] ?? families[words(entry).joined(separator: " ")] {
+            let raw = words(entry).joined(separator: " ")
+            if let family = families[key] ?? families[raw] {
                 rules += family
-            } else {
-                // Unknown allergen: also catch it inside compounds ("Sellerie" → "Knollensellerie").
-                let raw = words(entry).joined(separator: " ")
-                rules.append(Rule(terms: [key], stems: raw.count >= 4 && !raw.contains(" ") ? [raw] : [],
-                                  freeWords: Set(tokens(key).suffix(1))))
+                continue
             }
+            // Free text ("dairy products", "tree nuts and peanuts"): every family a word or word pair names.
+            rules += familiesNamed(in: tokens(entry)) + familiesNamed(in: words(entry))
+            // Unknown allergen: also catch it inside compounds ("Sellerie" → "Knollensellerie").
+            rules.append(Rule(terms: [key], stems: raw.count >= 4 && !raw.contains(" ") ? [raw] : [],
+                              freeWords: Set(tokens(key).suffix(1))))
         }
         for entry in dislikes {
             let key = phraseKey(entry)
@@ -154,6 +156,13 @@ enum DietaryFilter {
         case .none, .keto, .paleo: break
         }
         return rules
+    }
+
+    private static func familiesNamed(in words: [String]) -> [Rule] {
+        let pairs = zip(words, words.dropFirst()).map { "\($0) \($1)" }
+        return (words + pairs).flatMap { word in
+            families[word] ?? families.first { word.hasPrefix($0.key) && $0.key.count >= 4 }?.value ?? []
+        }
     }
 
     private static func phraseKey(_ raw: String) -> String {
@@ -204,12 +213,11 @@ enum DietaryFilter {
         stems: ["milch", "sahne", "rahm", "käse", "kaese", "butter", "joghurt", "jogurt", "yoghurt", "quark",
                 "molke", "schmand", "lait", "fromage", "beurre", "crème", "creme", "yaourt", "eiscreme",
                 "speiseeis", "vanilleeis", "schokoladeneis", "erdbeereis", "mozzarella", "parmesan", "ricotta",
-                "mascarpone"],
+                "mascarpone", "cheese", "cream"],
         wholeWords: ["eis", "glace"],
         exceptions: ["kokosmilch", "mandelmilch", "hafermilch", "sojamilch", "reismilch", "cashewmilch",
                      "haselnussmilch", "erdnussbutter", "mandelbutter", "kakaobutter", "sheabutter", "kokossahne",
-                     "sojasahne", "hafersahne", "sojajoghurt", "kokosjoghurt", "butternut", "butternusskürbis",
-                     "cremefine"],
+                     "sojasahne", "hafersahne", "sojajoghurt", "kokosjoghurt", "butternut", "butternusskürbis"],
         safePhrases: ["coconut milk", "coconut cream", "coconut yogurt", "coconut butter", "almond milk",
                       "almond butter", "almond yogurt", "oat milk", "oat cream", "oat yogurt", "soy milk",
                       "soya milk", "soy yogurt", "soy cream", "rice milk", "cashew milk", "cashew cream",
@@ -228,7 +236,7 @@ enum DietaryFilter {
 
     private static let eggs = Rule(
         terms: ["egg", "mayonnaise", "mayo", "meringue", "aioli", "oeuf"],
-        stems: ["eier", "eigelb", "eiweiß", "eiweiss", "eidotter", "eiklar", "rührei", "spiegelei", "hühnerei",
+        stems: ["eier", "vollei", "eipulver", "eigelb", "eiweiß", "eiweiss", "eidotter", "eiklar", "rührei", "spiegelei", "hühnerei",
                 "wachtelei", "oeuf", "mayonnaise", "meringue"],
         wholeWords: ["ei"],
         freeWords: ["egg"])
@@ -255,7 +263,7 @@ enum DietaryFilter {
     private static let wheatStems = ["weizen", "dinkel", "mehl", "nudel", "brot", "bröt", "grieß", "griess", "semmel",
                                      "teigwaren", "zwieback", "teig", "kuchen", "keks", "farine", "blé", "semoule",
                                      "épeautre", "pâtes", "spaghetti", "lasagne", "tortellini", "ravioli", "gnocchi",
-                                     "knödel", "spätzle", "couscous", "bulgur"]
+                                     "knödel", "spätzle", "couscous", "bulgur", "bread", "flour", "wheat", "pasta"]
     private static let glutenFreeFlours = ["rice flour", "rice noodle", "rice pasta", "rice paper", "corn flour",
                                            "corn pasta", "chickpea flour", "chickpea pasta", "lentil pasta",
                                            "almond flour", "coconut flour", "tapioca flour", "cassava flour",
@@ -294,8 +302,9 @@ enum DietaryFilter {
             "schalenfrüchte": "tree nut", "baumnuss": "tree nut", "baumnüsse": "tree nut",
             "erdnuss": "peanut", "erdnüsse": "peanut", "arachide": "peanut", "cacahuète": "peanut",
             "milch": "milk", "milchprodukte": "dairy", "lait": "milk", "laitier": "dairy",
-            "laktose": "lactose", "laktoseintoleranz": "lactose",
-            "weizen": "wheat", "blé": "wheat", "glutenunverträglichkeit": "gluten", "zöliakie": "gluten",
+            "laktose": "lactose",
+            "weizen": "wheat", "blé": "wheat", "glutenunverträglichkeit": "gluten", "glutenintoleranz": "gluten",
+            "zöliakie": "gluten", "coeliac": "gluten", "celiac": "gluten", "laktoseintoleranz": "lactose",
             "ei": "egg", "eier": "egg", "oeuf": "egg", "oeufs": "egg",
             "fisch": "fish", "poisson": "fish", "meeresfrüchte": "seafood", "schalentiere": "shellfish",
             "krustentiere": "shellfish", "fruits de mer": "seafood", "crustacés": "shellfish",
