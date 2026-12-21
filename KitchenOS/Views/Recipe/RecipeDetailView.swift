@@ -15,173 +15,66 @@ struct RecipeDetailView: View {
     
     @State private var isShowingEditSheet = false
     @State private var deleteWhenGone = false
-    @State private var isIngredientsExpanded: Bool = true
     @State private var animatingIngredientId: UUID? = nil
     
     @State private var isShowingCookingMode = false
     @State private var exportFile: ExportFile?
     @State private var showExportFailed = false
     
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// nil until the stepper is touched; then the number of people the amounts are scaled to.
+    @State private var servingsOverride: Int?
+
+    private var isRegular: Bool { sizeClass == .regular }
+    private var baseServings: Int? { recipe.servings.flatMap { $0 > 0 ? $0 : nil } }
+    private var servings: Int { servingsOverride ?? baseServings ?? 1 }
+    private var factor: Double { baseServings.map { Double(servings) / Double($0) } ?? 1 }
+    private var steps: [String] {
+        recipe.instructions.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // Header image
-                if let data = recipe.image, let uiImage = UIImage(data: data) {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(height: 300)
-                        .clipped()
-                } else {
-                    Rectangle()
-                        .fill(Color(uiColor: .secondarySystemBackground))
-                        .frame(height: 300)
-                        .overlay {
-                            Image(systemName: "fork.knife")
-                                .font(.system(size: 80))
-                                .foregroundStyle(.tertiary)
-                        }
-                }
-                // Content container
+                hero
                 VStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(recipe.title)
-                            .font(.largeTitle)
-                            .fontWeight(.bold)
-                        
-                        Text(recipe.summary)
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                        
-                        HStack(spacing: 16) {
-                            Label("\(recipe.prepTime.totalMinutes) min", systemImage: "clock")
-                            Label {
-                                Text(recipe.type.info.name)
-                            } icon: {
-                                Image(recipe.type.info.icon)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 16, height: 16)
-                            }
-
-                            Spacer()
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(.blue)
-                        .padding(.top, 4)
-                        
-                        if !(recipe.tags ?? []).isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(recipe.tags ?? []) { tag in
-                                        TagPill(tag: tag, isSelected: false)
-                                    }
-                                }
-                            }
-                            .padding(.top, 4)
-                        }
-                    }
-                    
+                    header
                     RecipeStatsCard(recipe: recipe)
-                    
                     Button {
                         isShowingCookingMode = true
                     } label: {
-                        Label("Start Cooking Mode", systemImage: "play.fill")
+                        Label("Start Cooking", systemImage: "play.fill")
                             .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(Color.orange)
-                            .foregroundColor(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .frame(maxWidth: .infinity, minHeight: 28)
                     }
-                    .padding(.horizontal)
-                    
-                    Divider()
-                    
-                    // Ingredients
-                    VStack(alignment: .leading, spacing: 16) {
-                        DisclosureGroup(isExpanded: $isIngredientsExpanded) {
-                            VStack(spacing: 20) {
-                                // "Add All" functionality
-                                Button {
-                                    addAllToCart()
-                                } label: {
-                                    Label("Add All to Shopping List", systemImage: "cart.badge.plus")
-                                        .font(.subheadline.bold())
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 12)
-                                        .background(Color.blue.opacity(0.1))
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                }
-                                .buttonStyle(.plain)
-                                .padding(.top, 8)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .tint(.orange)
 
-                                // The Grid we built earlier
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 16)], spacing: 12) {
-                                    ForEach(recipe.ingredients ?? []) { ingredient in
-                                        ingredientCard(for: ingredient)
-                                    }
-                                }
-                            }
-                        } label: {
-                            HStack {
-                                Text("Ingredients")
-                                    .font(.title2.bold())
-                                    .foregroundStyle(.primary)
-                                
-                                Spacer()
-                                
-                                Text("\(recipe.ingredients?.count ?? 0) items")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
+                    if isRegular {
+                        HStack(alignment: .top, spacing: 32) {
+                            ingredientsCard.frame(width: 380)
+                            stepsList.frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    }
-                    .padding()
-                    .background(Color(uiColor: .secondarySystemBackground).opacity(0.3))
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    
-                    Divider()
-                    
-                    // Instructions
-                    VStack(alignment: .leading, spacing: 20) {
-                        Text("Instructions")
-                            .font(.title2.bold())
-                        
-                        if recipe.instructions.isEmpty {
-                            ContentUnavailableView("No Instructions", systemImage: "text.badge.plus", description: Text("Tap Edit to add step-by-step instructions."))
-                        } else {
-                            let steps = recipe.instructions.components(separatedBy: .newlines)
-                                .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-                            
-                            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                                HStack(alignment: .top, spacing: 16) {
-                                    // Step Number Circle
-                                    Text("\(index + 1)")
-                                        .font(.subheadline.bold())
-                                        .foregroundStyle(.white)
-                                        .frame(width: 28, height: 28)
-                                        .background(Color.blue, in: Circle())
-                                    
-                                    // Step Content
-                                    Text(step)
-                                        .font(.body)
-                                        .lineSpacing(6)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                .padding()
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color(uiColor: .secondarySystemBackground).opacity(0.3))
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                            }
-                        }
+                    } else {
+                        ingredientsCard
+                        stepsList
                     }
                 }
-                .padding(24)
+                .padding(isRegular ? 32 : 16)
+                .frame(maxWidth: 1100)
+                .frame(maxWidth: .infinity)
             }
         }
+        .background(Color(.systemGroupedBackground))
         .ignoresSafeArea(edges: .top)
+        #if DEBUG
+        .onAppear {
+            if SampleData.screen == "cook" { isShowingCookingMode = true }
+            if SampleData.screen == "editor" { isShowingEditSheet = true }
+        }
+        #endif
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -191,7 +84,7 @@ struct RecipeDetailView: View {
                         showExportFailed = true
                     }
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    Label("Share", systemImage: "square.and.arrow.up")
                 }
             }
             ToolbarItem(placement: .primaryAction) {
@@ -225,55 +118,159 @@ struct RecipeDetailView: View {
     }
     
     @ViewBuilder
-    private func ingredientCard(for ingredient: Ingredient) -> some View {
-        let isAdded = animatingIngredientId == ingredient.id
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ingredient.name)
-                    .font(.system(.subheadline, design: .rounded, weight: .bold))
-                    .lineLimit(1)
-                Text("\(ingredient.amount, format: .number) \(ingredient.unit.rawValue)")
-                    .font(.subheadline)
+    private var hero: some View {
+        let height: CGFloat = isRegular ? 380 : 280
+        if let data = recipe.image, let uiImage = UIImage(data: data) {
+            Image(uiImage: uiImage)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .clipped()
+                .accessibilityHidden(true)
+        } else {
+            RecipePlaceholder(type: recipe.type, iconSize: 88)
+                .padding(.top, 48)
+                .frame(height: height)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(recipe.title)
+                .font(.largeTitle.bold())
+                .fixedSize(horizontal: false, vertical: true)
+            if !recipe.summary.isEmpty {
+                Text(recipe.summary)
+                    .font(.body)
                     .foregroundStyle(.secondary)
             }
-            
-            Spacer()
-            
-            Button {
-                addToCart(ingredient)
-            } label: {
-                Image(systemName: isAdded ? "checkmark" : "cart.badge.plus")
-                    .font(.title3)
-                    .foregroundStyle(isAdded ? .white : .blue)
-                    .padding(10)
-                    .background(isAdded ? Color.green : Color.blue.opacity(0.1))
-                    .clipShape(Circle())
-                    .contentTransition(.symbolEffect(.replace))
+            HStack(spacing: 16) {
+                Label("\(recipe.prepTime.totalMinutes) min", systemImage: "clock")
+                Label {
+                    Text(recipe.type.info.name)
+                } icon: {
+                    Image(recipe.type.info.icon)
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 16, height: 16)
+                }
             }
-            .buttonStyle(.plain)
-            .overlay(alignment: .top) {
-                if isAdded {
-                    Text("+1")
-                        .font(.caption.bold())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.orange)
-                        .clipShape(Capsule())
-                        .offset(y: -35)
-                        .transition(.asymmetric(
-                            insertion: .scale.combined(with: .move(edge: .bottom)).combined(with: .opacity),
-                            removal: .opacity.combined(with: .move(edge: .top))
-                        ))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .padding(.top, 4)
+
+            if !(recipe.tags ?? []).isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(recipe.tags ?? []) { tag in
+                            TagPill(tag: tag, isSelected: false)
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    private var ingredientsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Ingredients")
+                .font(.system(.title2, design: .rounded, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+
+            if baseServings != nil {
+                Stepper(value: Binding(get: { servings }, set: { servingsOverride = $0 }), in: 1...40) {
+                    Text("^[\(servings) serving](inflect: true)")
+                        .font(.headline)
+                        .contentTransition(.numericText())
+                }
+                .animation(.snappy, value: servings)
+            }
+
+            let items = recipe.ingredients ?? []
+            if items.isEmpty {
+                Text("No ingredients yet.").foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, ingredient in
+                        if index > 0 { Divider() }
+                        ingredientRow(for: ingredient)
+                    }
+                }
+                Button {
+                    addAllToCart()
+                } label: {
+                    Label("Add All to Shopping List", systemImage: "cart.badge.plus")
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private var stepsList: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Instructions")
+                .font(.system(.title2, design: .rounded, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            if steps.isEmpty {
+                ContentUnavailableView("No Instructions", systemImage: "text.badge.plus", description: Text("Tap Edit to add step-by-step instructions."))
+            } else {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .top, spacing: 12) {
+                        Text("\(index + 1)")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
+                            .frame(minWidth: 28, minHeight: 28)
+                            .background(Color.orange, in: Circle())
+                            .accessibilityHidden(true)
+                        Text(step)
+                            .font(.body)
+                            .lineSpacing(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(16)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Step \(index + 1). \(step)")
                 }
             }
         }
-        .padding()
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(uiColor: .systemBackground))
-        )
-        .zIndex(isAdded ? 1 : 0)
+    }
+
+    private func ingredientRow(for ingredient: Ingredient) -> some View {
+        let isAdded = animatingIngredientId == ingredient.id
+        let amount = ingredient.amount * factor
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ingredient.name)
+                    .font(.body.weight(.semibold))
+                Text(ingredient.unit.quantity(amount))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+            }
+            Spacer(minLength: 8)
+            Button {
+                addToCart(ingredient)
+            } label: {
+                Image(systemName: isAdded ? "checkmark.circle.fill" : "cart.badge.plus")
+                    .font(.title3)
+                    .foregroundStyle(isAdded ? Color.green : Color.accentColor)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Add \(ingredient.name) to shopping list")
+        }
+        .padding(.vertical, 4)
+        .animation(.snappy, value: factor)
     }
 
     private func addAllToCart() {
@@ -281,7 +278,7 @@ struct RecipeDetailView: View {
             for ingredient in recipe.ingredients ?? [] {
                 ShoppingListAggregator.add(
                     name: ingredient.name,
-                    amount: ingredient.amount,
+                    amount: ingredient.amount * factor,
                     unit: ingredient.unit,
                     to: modelContext
                 )
@@ -293,7 +290,7 @@ struct RecipeDetailView: View {
     private func addToCart(_ ingredient: Ingredient) {
         ShoppingListAggregator.add(
             name: ingredient.name,
-            amount: ingredient.amount,
+            amount: ingredient.amount * factor,
             unit: ingredient.unit,
             to: modelContext
         )

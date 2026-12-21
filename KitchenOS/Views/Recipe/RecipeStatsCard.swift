@@ -10,7 +10,7 @@ struct RecipeStatsCard: View {
     let recipe: Recipe
     
     var body: some View {
-        HStack(spacing: 20) {
+        HStack(spacing: 8) {
             // 1. Average Rating Stat
             StatItem(
                 icon: "star.fill",
@@ -42,9 +42,8 @@ struct RecipeStatsCard: View {
             )
         }
         .padding(.vertical, 16)
-        .padding(.horizontal, 24)
-        .background(Color(uiColor: .secondarySystemBackground).opacity(0.5))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 12)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
     
     private var formattedRating: String {
@@ -56,11 +55,8 @@ struct RecipeStatsCard: View {
     }
     
     private var formattedDate: String {
-        guard let date = recipe.lastCookedDate else { return "Never" }
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter.string(from: date)
+        guard let date = recipe.lastCookedDate else { return "–" }
+        return date.formatted(.dateTime.day().month(.abbreviated))
     }
 }
 
@@ -81,12 +77,16 @@ private struct StatItem: View {
                 Text(value)
                     .font(.title3.bold())
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
             
             Text(label)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }

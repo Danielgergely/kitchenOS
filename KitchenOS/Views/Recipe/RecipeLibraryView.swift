@@ -198,7 +198,7 @@ struct RecipeLibraryView: View {
             .scrollDismissesKeyboard(.interactively)
             #if DEBUG
             .onAppear {
-                if SampleData.screen == "recipe", let r = allRecipes.first { path.append(r) }
+                if ["recipe", "cook", "editor"].contains(SampleData.screen ?? ""), let r = allRecipes.first { path.append(r) }
             }
             #endif
         }
