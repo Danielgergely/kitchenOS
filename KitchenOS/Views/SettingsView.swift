@@ -165,6 +165,8 @@ struct SettingsView: View {
                     }
                 }
 
+                RestorePurchasesSection()
+
                 // --- DEVELOPER SECTION (debug builds only) ---
                 #if DEBUG
                 Section(header: Text("Developer")) {

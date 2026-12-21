@@ -125,7 +125,7 @@ actor MealOSAPIClient {
 
     // MARK: Pipeline
 
-    private func authenticated<T: Decodable>(_ method: String, _ path: String, body: Data, timeout: TimeInterval) async throws -> T {
+    func authenticated<T: Decodable>(_ method: String, _ path: String, body: Data, timeout: TimeInterval) async throws -> T {
         let data = try await serialized {
             try await self.performAuthenticated(method, path, body: body, timeout: timeout, mayRetry: true)
         }

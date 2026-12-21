@@ -8,9 +8,8 @@ import SwiftUI
 
 struct StoreBookDetailView: View {
     let book: StoreRecipeBook
-    let isOwned: Bool
-    let isDownloading: Bool
-    let onDownload: () -> Void
+    let action: BookAction
+    let onAction: () -> Void
     
     let gridColumns = [GridItem(.adaptive(minimum: 140, maximum: 180), spacing: 16)]
     
@@ -70,6 +69,9 @@ struct StoreBookDetailView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
+
+                        BookActionButton(action: action, prominent: true, onTap: onAction)
+                            .padding(.top, 8)
                     }
                     .padding(.horizontal)
                     
