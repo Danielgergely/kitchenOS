@@ -56,16 +56,18 @@ A reinstall creates a new App Attest key and so a new device with a fresh quota.
 two bits per physical device: bit0 = free recipe imports used up, bit1 = free receipt scans used up, both valid
 for the month in `last_update_time`. At `/v1/attest/register` the Worker reads the bits (if the app sent
 `deviceCheckToken`) and starts the new device with those kinds used up; when a device uses its last free unit,
-the Worker sets the bit with the token stored at registration.
+the Worker sets the bit (after the request succeeded) with the request's `X-DeviceCheck-Token`, else the token
+stored at registration.
 
 1. developer.apple.com → Keys → new key with **DeviceCheck** → download the `.p8` (once) and note the Key ID.
 2. `npx wrangler secret put DEVICECHECK_KEY_ID`, `cat AuthKey_XXXX.p8 | npx wrangler secret put DEVICECHECK_PRIVATE_KEY`,
    `npx wrangler secret put APPLE_TEAM_ID` (`S6BT656CHX`).
-3. App: send `deviceCheckToken` (`DCDevice.current.generateToken()`, base64) in the register body.
+3. App: send `deviceCheckToken` (`DCDevice.current.generateToken()`, base64) in the register body, and ideally a
+   fresh one as `X-DeviceCheck-Token` on recipe/receipt requests.
 
 Without the three secrets or the token, this is skipped; Apple errors fail open. Caveats: DeviceCheck tokens are
-short-lived, so marking a device later with the registration token can fail (logged as `devicecheck_failed`;
-the app could later send a fresh token too). And the field is optional, so a modified client can leave it out.
+short-lived, so marking with the stored registration token can fail (logged as `devicecheck_failed`); untested
+against the real Apple service. And the field is optional, so a modified client can leave it out.
 
 Read a token: `security find-generic-password -s mealos-api-admin-token -a mealos -w`.
 

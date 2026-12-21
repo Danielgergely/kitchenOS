@@ -64,6 +64,7 @@ Headers:
 | `X-Request-Time` | Unix time in seconds, e.g. `1766349000` (must be within ±5 min of server time) |
 | `X-Assertion` | `assertion.base64EncodedString()` from `generateAssertion(keyId, clientDataHash:)` |
 | `X-Subscription` | optional: the Plus subscription's `Transaction.jwsRepresentation` (see Plus) |
+| `X-DeviceCheck-Token` | optional: a fresh `DCDevice.current.generateToken()` (base64); used to mark this device when it uses its last free recipe import / receipt scan of the month |
 
 `clientDataHash = SHA256(clientData)` where `clientData` is the UTF-8 string
 

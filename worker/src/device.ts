@@ -39,6 +39,9 @@ export interface DeviceContext {
   fetch: typeof fetch;
   keyEnv?: "production" | "development";
   reserved?: QuotaKind;
+  /** Set when this request used the last free unit: mark DeviceCheck once it succeeds. */
+  exhausted?: { bit: "bit0" | "bit1"; token?: string; dcEnv?: "production" | "development" };
+  dcToken?: string; // optional fresh X-DeviceCheck-Token from the app
 }
 
 export type PreAuth =
@@ -118,7 +121,11 @@ export async function authenticateDevice(
     throw new HttpError(429, "rate_limited", "Too many requests, slow down", { retryAfter: 60 });
   }
   const plan = await planFor(req, env, now);
-  return { id, stub, month: r.month, usage: r.usage, plan, now, env, fetch: fetcher, keyEnv };
+  const dcToken = req.headers.get("x-devicecheck-token") ?? undefined;
+  return {
+    id, stub, month: r.month, usage: r.usage, plan, now, env, fetch: fetcher, keyEnv,
+    dcToken: dcToken && dcToken.length <= 10_000 && /^[A-Za-z0-9+/=]+$/.test(dcToken) ? dcToken : undefined,
+  };
 }
 
 /** Plus = a verified, unexpired, unrevoked subscription JWS from the configured group. */
@@ -153,13 +160,22 @@ export async function reserveQuota(ctx: DeviceContext, kind: QuotaKind) {
   ctx.usage[kind] = r.used;
   if (!r.ok) throw new HttpError(429, "quota_exceeded", `Monthly ${kind} limit reached`, { kind, plan: ctx.plan, ...quotaStatus(ctx, kind) });
   ctx.reserved = kind;
-  if (r.exhaustedNow && r.dcToken && ctx.plan === "free" && kind !== "recommend")
-    await markExhausted(ctx.env, r.dcToken, r.dcEnv ?? "production", kind === "recipe" ? "bit0" : "bit1", ctx.month, ctx.fetch, ctx.now);
+  if (r.exhaustedNow && ctx.plan === "free" && kind !== "recommend")
+    ctx.exhausted = { bit: kind === "recipe" ? "bit0" : "bit1", token: r.dcToken, dcEnv: r.dcEnv };
 }
 
 /** The request succeeded: keep the reserved unit. */
 export function chargeQuota(ctx: DeviceContext, _kind: QuotaKind) {
   ctx.reserved = undefined;
+}
+
+/** After a successful request that used the last free unit: set the DeviceCheck bit (fresh header token first). */
+export async function markDeviceCheck(ctx: DeviceContext) {
+  const e = ctx.exhausted;
+  ctx.exhausted = undefined;
+  const token = ctx.dcToken ?? e?.token;
+  if (!e || !token) return;
+  await markExhausted(ctx.env, token, ctx.keyEnv ?? e.dcEnv ?? "production", e.bit, ctx.month, ctx.fetch, ctx.now);
 }
 
 export async function releaseReservation(ctx: DeviceContext) {

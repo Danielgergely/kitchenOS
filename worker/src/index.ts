@@ -1,4 +1,4 @@
-import { authenticateDevice, DeviceContext, LIMITS, preAuthenticate, quotaStatus, releaseReservation } from "./device";
+import { authenticateDevice, DeviceContext, LIMITS, markDeviceCheck, preAuthenticate, quotaStatus, releaseReservation } from "./device";
 import { Env } from "./env";
 import { errorResponse, HttpError, json, parseJson, readBody } from "./http";
 import { adminPublish, requireAdmin } from "./routes/admin";
@@ -82,6 +82,7 @@ export async function handle(req: Request, env: Env, deps: AppDeps = { fetch }):
       const body = await readBody(req, route.maxBody);
       ctx = await authenticateDevice(req, env, path, body, pre, now, deps.fetch);
       res = json(await route.handler(parseJson(body), env, ctx, deps));
+      await markDeviceCheck(ctx);
     } else if (path === "/v1/admin/check" && req.method === "POST") {
       await ipLimit(req, env.IP_LIMITER);
       requireAdmin(req, env);

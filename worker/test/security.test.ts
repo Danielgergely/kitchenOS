@@ -83,7 +83,8 @@ describe("atomic per-device state", () => {
   it("per-minute device limit", async () => {
     const env = testEnv();
     const statuses = [];
-    for (let i = 0; i < 21; i++) statuses.push((await handle(req("/v1/quota", undefined, DEV, "GET"), env)).status);
+    const now = () => new Date("2026-12-21T10:00:05Z");
+    for (let i = 0; i < 21; i++) statuses.push((await handle(req("/v1/quota", undefined, DEV, "GET"), env, { fetch, now })).status);
     expect(statuses.slice(0, 20).every((s) => s === 200)).toBe(true);
     expect(statuses[20]).toBe(429);
   });
@@ -110,6 +111,10 @@ describe("early rejection and IP limits", () => {
       expect(r.status).toBe(401);
       expect(t.state.pulled).toBe(false);
     }
+    // Control: with a valid bypass the body is read.
+    const t = trackedBody();
+    await handle(streamReq(DEV, t.body), testEnv());
+    expect(t.state.pulled).toBe(true);
   });
 
   it("rejects an oversized declared body with 413", async () => {
@@ -235,6 +240,24 @@ describe("DeviceCheck", () => {
       const update = calls.find((c) => c.url.endsWith("update_two_bits"));
       expect(update.body).toMatchObject({ device_token: "dGVzdA==", bit1: true, bit0: false });
     }
+  });
+
+  it("marks only after success, preferring a fresh X-DeviceCheck-Token", async () => {
+    const { env } = await dcEnv();
+    const calls: any[] = [];
+    const ok = apple("Bit State Not Found", calls);
+    const d = await register(env, { deviceCheckToken: "b2xk" }, { fetch: ok });
+    for (let i = 1; i <= 2; i++) expect((await handle(await d.signed("/v1/receipt/parse", receiptBody, i), env, { fetch: ok })).status).toBe(200);
+    // Third (last free) scan fails upstream: released, nothing marked.
+    const down = vi.fn(async (url: string, init: any) =>
+      url.includes("devicecheck") ? (calls.push({ url, body: JSON.parse(init.body) }), new Response("Bit State Not Found")) : new Response("x", { status: 500 })) as any;
+    expect((await handle(await d.signed("/v1/receipt/parse", receiptBody, 3), env, { fetch: down })).status).toBe(502);
+    expect(calls.filter((c) => c.url.endsWith("update_two_bits"))).toHaveLength(0);
+    const r = await d.signed("/v1/receipt/parse", receiptBody, 4);
+    r.headers.set("x-devicecheck-token", "ZnJlc2g=");
+    expect((await handle(r, env, { fetch: ok })).status).toBe(200);
+    const update = calls.find((c) => c.url.endsWith("update_two_bits"));
+    expect(update.body).toMatchObject({ device_token: "ZnJlc2g=", bit1: true });
   });
 
   it("is skipped silently without the secrets, and Apple errors fail open", async () => {
