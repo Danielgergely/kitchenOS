@@ -8,50 +8,40 @@ import SwiftUI
 
 struct EditIngredientsRow: View {
     @Bindable var ingredient: Ingredient
-    
+
     var onDelete: () -> Void
-    
+
     var body: some View {
-        GridRow {
-            // Name Field
-            TextField("Item (e.g. Flour)", text: $ingredient.name)
-                .textFieldStyle(.plain)
-                .padding(8)
-                .background(Color(uiColor: .secondarySystemBackground).opacity(0.5))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            
-            // Amount Field
-            TextField("0", value: $ingredient.amount, format: .number)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.center)
-                .frame(width: 60)
-                .padding(8)
-                .background(Color(uiColor: .secondarySystemBackground).opacity(0.5))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            
-            // Unit Picker
-            Picker("Unit", selection: $ingredient.unit) {
-                ForEach(Unit.allCases, id: \.self) { unit in
-                    Text(unit.rawValue).tag(unit)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                TextField("Item (e.g. Flour)", text: $ingredient.name)
+                    .font(.body.weight(.medium))
+                    .textInputAutocapitalization(.sentences)
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "minus.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.red)
+                        .frame(width: 44, height: 44)
                 }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Remove ingredient")
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(width: 100)
-            .padding(.horizontal, 4)
-            .background(Color.blue.opacity(0.1))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .fixedSize(horizontal: true, vertical: false)
-            
-            // Remove button
-            Button(action: onDelete) {
-                Image(systemName: "minus.circle.fill")
-                    .foregroundStyle(.red.opacity(0.8))
-                    .font(.title3)
+            HStack(spacing: 12) {
+                TextField("0", value: $ingredient.amount, format: .number)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 80)
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 36)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                Picker("Unit", selection: $ingredient.unit) {
+                    ForEach(Unit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                Spacer()
             }
-            .buttonStyle(.plain)
-            .gridColumnAlignment(.trailing)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 }

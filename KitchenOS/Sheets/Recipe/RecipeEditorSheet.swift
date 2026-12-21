@@ -61,76 +61,50 @@ struct RecipeEditorSheet: View {
         NavigationStack {
             Form {
                 
-                // Manual editing
-                Section("Basic Info") {
-                    HStack(alignment: .top) {
-                        Button {
-                            showingImageSourceDialog = true
-                        } label: {
-                            ZStack {
-                                if let selectedImageData, let uiImage = UIImage(data: selectedImageData) {
-                                    Image(uiImage: uiImage)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 160, height: 160)
-                                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                                        .shadow(radius: 4)
-                                        .overlay(alignment: .bottom) {
-                                            Text("Change Photo")
-                                                .font(.caption)
-                                                .padding(6)
-                                        }
-                                } else {
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .fill(Color(uiColor: .secondarySystemBackground))
-                                        .frame(width: 160, height: 160)
-                                        .overlay {
-                                            VStack(spacing: 8) {
-                                                Image(systemName: "camera.fill").font(.title)
-                                                Text("Add Cover").font(.caption)
-                                            }
-                                            .foregroundStyle(.secondary)
-                                        }
-                                }
-                            }
+                Section {
+                    Button {
+                        showAISourceSelector = true
+                    } label: {
+                        HStack {
+                            Label("Import from Photo, Link or Text", systemImage: "wand.and.stars")
+                            Spacer()
+                            if isScanning { ProgressView() }
                         }
-                        .buttonStyle(.plain)
-                        
-                        Spacer()
-                        
-                        Button {
-                            showAISourceSelector = true
-                        } label: {
-                            ZStack {
-                                if isScanning {
-                                    ProgressView()
-                                        .tint(.white)
-                                } else {
-                                    Image(systemName: "wand.and.stars")
-                                        .font(.system(size: 20, weight: .bold))
-                                }
-                            }
-                            .foregroundStyle(.white)
-                            .frame(width: 50, height: 50)
-                            .background(
-                                LinearGradient(colors: [.purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            )
-                            .clipShape(Circle())
-                        }
-                        .buttonStyle(.borderless)
-                        .disabled(isScanning)
+                        .frame(minHeight: 44)
                     }
-                    .padding(.vertical, 4)
-
+                    .disabled(isScanning)
                     if isScanning {
                         HStack {
-                            ProgressView()
                             Text("Importing recipe…").foregroundStyle(.secondary)
                             Spacer()
                             Button("Cancel", role: .destructive) { scanTask?.cancel() }
+                                .buttonStyle(.borderless)
                         }
                     }
-                    
+                } footer: {
+                    Text("Fills in the form below. You can review everything before saving.")
+                }
+
+                Section("Basic Info") {
+                    Button {
+                        showingImageSourceDialog = true
+                    } label: {
+                        HStack(spacing: 16) {
+                            Group {
+                                if let selectedImageData, let uiImage = UIImage(data: selectedImageData) {
+                                    Image(uiImage: uiImage).resizable().scaledToFill()
+                                } else {
+                                    RecipePlaceholder(type: selectedType, iconSize: 32)
+                                }
+                            }
+                            .frame(width: 88, height: 88)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            Label(selectedImageData == nil ? "Add Cover Photo" : "Change Cover Photo", systemImage: "camera")
+                            Spacer()
+                        }
+                    }
+                    .buttonStyle(.plain)
+
                     TextField("Recipe Title", text: $title)
                     TextField("Short Description", text: $summary)
                     
@@ -213,26 +187,12 @@ struct RecipeEditorSheet: View {
                             .italic()
                     }
                     
-                    Grid(horizontalSpacing: 12, verticalSpacing: 8) {
-                        GridRow {
-                            Text("Ingredient")
-                                .font(.caption.bold())
-                                .foregroundStyle(.secondary)
-                                .gridColumnAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("Qty").font(.caption.bold()).foregroundStyle(.secondary)
-                            Text("Unit").font(.caption.bold()).foregroundStyle(.secondary)
-                            Color.clear.frame(width: 8)
-                        }
-                        
-                        ForEach(tempIngredients) { ingredient in
-                            EditIngredientsRow(ingredient: ingredient) {
-                                if let idx = tempIngredients.firstIndex(where: { $0.id == ingredient.id }) {
-                                    tempIngredients.remove(at: idx)
-                                }
-                            }
+                    ForEach(tempIngredients) { ingredient in
+                        EditIngredientsRow(ingredient: ingredient) {
+                            withAnimation { tempIngredients.removeAll { $0.id == ingredient.id } }
                         }
                     }
+                    .onDelete { tempIngredients.remove(atOffsets: $0) }
                     Button {
                         withAnimation {
                             let newIngredient = Ingredient(id: UUID(), name: "", tags: [])
@@ -245,7 +205,7 @@ struct RecipeEditorSheet: View {
                 
                 Section("Instructions") {
                     TextEditor(text: $instructions)
-                        .frame(minHeight: 150)
+                        .frame(minHeight: 200)
                         .overlay(
                             Text("Write instructions here ...")
                                 .foregroundStyle(.tertiary)
@@ -266,6 +226,7 @@ struct RecipeEditorSheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(recipeToEdit == nil ? "New Recipe" : "Edit Recipe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -276,7 +237,7 @@ struct RecipeEditorSheet: View {
                 // Save button
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { saveRecipe() }
-                        .disabled(title.isEmpty)
+                        .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .confirmationDialog("Scan Recipe", isPresented: $showAISourceSelector) {

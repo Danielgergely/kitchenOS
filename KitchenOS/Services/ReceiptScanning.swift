@@ -16,6 +16,8 @@ struct ReceiptCandidate: Identifiable, Equatable {
     var area: PantryArea
     /// From the receipt AI; nil = use the category default.
     var keepsDays: Int?
+    /// Set when the user picks a date in the review; wins over `keepsDays`.
+    var useBy: Date?
     var isFood: Bool
     var sourceLine: String
     var isSelected: Bool
@@ -46,7 +48,7 @@ struct ReceiptCandidate: Identifiable, Equatable {
     }
 
     var addition: PantryAddition {
-        PantryAddition(name: name, amount: amount, unit: unit, area: area, keepDays: keepsDays, source: .receipt)
+        PantryAddition(name: name, amount: amount, unit: unit, area: area, useBy: useBy, keepDays: keepsDays, source: .receipt)
     }
 }
 
