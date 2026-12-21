@@ -16,16 +16,7 @@ struct KitchenOSApp: App {
     // Use the singleton so AppDelegate's async accept() updates the same instance SwiftUI observes.
     let sharedPlanService = SharedPlanService.shared
     var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            Ingredient.self,
-            RecipeBook.self,
-            Recipe.self,
-            PlannedMeal.self,
-            ShoppingItem.self,
-            Tag.self,
-            Day.self,
-            UserPreferences.self,
-        ])
+        let schema = Schema(versionedSchema: SchemaV1.self)
         // Skip CloudKit while running tests — the test host has no iCloud account,
         // and creating a CloudKit-backed store there crashes before tests can run.
         let env = ProcessInfo.processInfo.environment
@@ -39,7 +30,7 @@ struct KitchenOSApp: App {
                 isStoredInMemoryOnly: false,
                 cloudKitDatabase: .automatic
             )
-            if let container = try? ModelContainer(for: schema, configurations: [cloudConfig]) {
+            if let container = try? ModelContainer(for: schema, migrationPlan: MealOSMigrationPlan.self, configurations: [cloudConfig]) {
                 return container
             }
         }
@@ -51,13 +42,13 @@ struct KitchenOSApp: App {
             isStoredInMemoryOnly: isTesting,
             cloudKitDatabase: .none
         )
-        if let container = try? ModelContainer(for: schema, configurations: [localConfig]) {
+        if let container = try? ModelContainer(for: schema, migrationPlan: MealOSMigrationPlan.self, configurations: [localConfig]) {
             return container
         }
 
         // Last resort: in-memory, so the app always launches.
         let memoryConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        return try! ModelContainer(for: schema, configurations: [memoryConfig])
+        return try! ModelContainer(for: schema, migrationPlan: MealOSMigrationPlan.self, configurations: [memoryConfig])
     }()
 
     var body: some Scene {
