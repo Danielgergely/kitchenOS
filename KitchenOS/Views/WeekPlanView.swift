@@ -325,7 +325,7 @@ struct WeekPlanView: View {
     }
 
     func assignRecipeToPlan(recipe: Recipe, type: MealType, date: Date) {
-        let snapshot = DataExchangeService.snapshotRecipe(recipe)
+        let snapshot = DataExchangeService.planSnapshot(recipe)
         let currentPlan = plan(for: date)
         if let existingPlan = currentPlan {
             if let existingMeal = existingPlan.plannedMeals?.first(where: { $0.type == type }) {

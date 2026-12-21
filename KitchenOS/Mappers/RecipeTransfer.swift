@@ -23,7 +23,7 @@ extension TransferTag {
 }
 
 extension TransferIngredient {
-    init(_ ingredient: Ingredient) {
+    init(_ ingredient: Ingredient, includeImage: Bool = true) {
         self.init(
             name: ingredient.name,
             amount: ingredient.amount,
@@ -31,7 +31,7 @@ extension TransferIngredient {
             categoryRawValue: ingredient.category.rawValue,
             desc: ingredient.desc,
             icon: ingredient.icon,
-            imageData: ingredient.image,
+            imageData: includeImage ? ingredient.image : nil,
             calories: ingredient.calories,
             tags: (ingredient.tags ?? []).map { TransferTag($0) }
         )
@@ -39,17 +39,17 @@ extension TransferIngredient {
 }
 
 extension TransferRecipe {
-    init(_ recipe: Recipe) {
+    init(_ recipe: Recipe, includeImages: Bool = true) {
         self.init(
             id: recipe.id,
             title: recipe.title,
             summary: recipe.summary,
             instructions: recipe.instructions,
-            imageData: recipe.image,
+            imageData: includeImages ? recipe.image : nil,
             typeRawValue: recipe.type.rawValue,
             prepTime: recipe.prepTime.prepTime,
             cookTime: recipe.prepTime.cookingTime,
-            ingredients: (recipe.ingredients ?? []).map { TransferIngredient($0) },
+            ingredients: (recipe.ingredients ?? []).map { TransferIngredient($0, includeImage: includeImages) },
             tags: (recipe.tags ?? []).map { TransferTag($0) },
             bookId: recipe.book?.id
         )

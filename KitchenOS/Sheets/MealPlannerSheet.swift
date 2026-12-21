@@ -112,20 +112,19 @@ struct MealPlannerSheet: View {
     }
     
     private func savePlan() {
-        let snapshot = DataExchangeService.snapshotRecipe(recipe)
-
         // Shared plan → write to CloudKit shared zone instead of SwiftData.
         if planSource == .shared && isInSharedPlan {
             let owner = isSharedPlanOwner
             let date = selectedDate
             let type = selectedMealType
             let title = recipe.title
+            let snapshot = DataExchangeService.snapshotRecipe(recipe)
             Task { await sharedPlan.addMeal(date: date, mealType: type, title: title, notes: "", recipeData: snapshot, isOwner: owner) }
             dismiss()
             return
         }
 
-        savePrivatePlan(snapshot: snapshot)
+        savePrivatePlan(snapshot: DataExchangeService.planSnapshot(recipe))
         dismiss()
     }
 

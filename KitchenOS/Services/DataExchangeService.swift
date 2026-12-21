@@ -41,6 +41,12 @@ enum DataExchangeService {
         try? JSONEncoder().encode(TransferRecipe(recipe))
     }
 
+    /// Snapshot for a SwiftData `PlannedMeal`: no image bytes, since every planned meal
+    /// syncs its own copy. The image comes from the linked recipe.
+    static func planSnapshot(_ recipe: Recipe) -> Data? {
+        try? JSONEncoder().encode(TransferRecipe(recipe, includeImages: false))
+    }
+
     // MARK: - Import
 
     /// Reads the file without saving anything yet, so the caller can ask about collisions.
