@@ -19,7 +19,6 @@ class SceneDelegate: NSObject, UIWindowSceneDelegate {
         userDidAcceptCloudKitShareWith metadata: CKShare.Metadata
     ) {
         Task {
-            await CloudKitSharingCoordinator.shared.accept(shareMetadata: metadata)
             await SharedPlanService.shared.accept(metadata: metadata)
         }
     }

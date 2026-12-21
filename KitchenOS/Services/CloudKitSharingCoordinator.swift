@@ -59,11 +59,9 @@ final class CloudKitSharingCoordinator {
             ])
         }
 
-        // Restore an existing share first — upgrade permission if it was created with .none.
         if let existing = try await fetchPersistedShare() {
-            let upgraded = try await ensureReadWritePermission(existing)
-            applyShare(upgraded)
-            return upgraded
+            applyShare(existing)
+            return existing
         }
 
         let status = try await container.accountStatus()
@@ -79,10 +77,76 @@ final class CloudKitSharingCoordinator {
 
         let share = CKShare(recordZoneID: Self.sharedPlanZoneID)
         share[CKShare.SystemFieldKey.title] = "My Meal Plan" as CKRecordValue
-        // .readWrite lets anyone who receives the URL accept the share.
-        // The link is sent directly to a trusted person, so this is safe.
-        share.publicPermission = .readWrite
+        // Invite-only: people join through a one-time link per person (see inviteURL)
+        // or by being added in Manage Access. The plain share URL admits no one.
+        share.publicPermission = .none
 
+        let saved = try await save(share)
+        await SharedPlanSubscriptions.ensureSubscribed(isOwner: true)
+        return saved
+    }
+
+    /// True for shares created before invite-only: anyone holding the link can join.
+    var isLinkPublic: Bool {
+        guard let share = currentShare else { return false }
+        return share.publicPermission != .none
+    }
+
+    /// A link that lets exactly one person join. An unused link is reused unless
+    /// `fresh` is set, so reopening the sheet doesn't pile up pending invites.
+    func inviteURL(fresh: Bool = false) async throws -> URL {
+        let share = try await loadOrCreateShare()
+        if share.publicPermission != .none {
+            guard let url = share.url else { throw Self.noLinkError }
+            return url
+        }
+        if !fresh, let pending = share.participants.first(where: Self.isUnusedInviteLink),
+           let url = share.oneTimeURL(for: pending.participantID) {
+            return url
+        }
+        let participant = CKShare.Participant.oneTimeURLParticipant()
+        participant.permission = .readWrite
+        share.addParticipant(participant)
+        let saved = try await save(share)
+        guard let url = saved.oneTimeURL(for: participant.participantID)
+                ?? saved.participants.last(where: Self.isUnusedInviteLink).flatMap({ saved.oneTimeURL(for: $0.participantID) })
+        else { throw Self.noLinkError }
+        return url
+    }
+
+    /// Switches a link-based share to invite-only. CloudKit removes everyone who
+    /// joined through the public link when the share is saved this way, so they
+    /// need a new invite afterwards.
+    func makeInviteOnly() async {
+        guard let share = currentShare, share.publicPermission != .none else { return }
+        isLoading = true
+        defer { isLoading = false }
+        share.publicPermission = .none
+        do {
+            try await save(share)
+        } catch {
+            errorMessage = Self.friendlyMessage(for: error)
+            await refreshShare()
+        }
+    }
+
+    static func isUnusedInviteLink(_ participant: CKShare.Participant) -> Bool {
+        participant.role != .owner
+            && participant.acceptanceStatus == .pending
+            && participant.userIdentity.lookupInfo == nil
+    }
+
+    private static let noLinkError = NSError(domain: "CloudKitSharing", code: 4, userInfo: [
+        NSLocalizedDescriptionKey: "iCloud didn't return an invite link. Try again in a moment."
+    ])
+
+    @discardableResult
+    private func save(_ share: CKShare) async throws -> CKShare {
+        guard let container else {
+            throw NSError(domain: "CloudKitSharing", code: 3, userInfo: [
+                NSLocalizedDescriptionKey: CloudKitAvailability.unavailableMessage
+            ])
+        }
         let results = try await container.privateCloudDatabase.modifyRecords(saving: [share], deleting: [])
         guard let saved = try results.saveResults[share.recordID]?.get() as? CKShare else {
             throw NSError(domain: "CloudKitSharing", code: 2, userInfo: [
@@ -91,24 +155,6 @@ final class CloudKitSharingCoordinator {
         }
         applyShare(saved)
         return saved
-    }
-
-    /// Callback-based share preparation — used by SharePlanSheet and
-    /// UICloudSharingController's preparationHandler.
-    func prepareShare(completion: @escaping (CKShare?, CKContainer, Error?) -> Void) {
-        guard let container else {
-            completion(nil, CKContainer.default(), NSError(domain: "CloudKitSharing", code: 3, userInfo: [
-                NSLocalizedDescriptionKey: CloudKitAvailability.unavailableMessage
-            ]))
-            return
-        }
-        Task {
-            do {
-                completion(try await loadOrCreateShare(), container, nil)
-            } catch {
-                completion(nil, container, error)
-            }
-        }
     }
 
     func checkAccountStatus() async {
@@ -124,6 +170,7 @@ final class CloudKitSharingCoordinator {
     /// Call on `.onAppear` so the sharing UI reflects an existing share.
     func refreshExistingShare() async {
         guard let container else { return }
+        errorMessage = nil
         if let existing = try? await fetchPersistedShare() {
             applyShare(existing)
         }
@@ -131,12 +178,16 @@ final class CloudKitSharingCoordinator {
     }
 
     /// Reload participant list and share URL from CloudKit.
-    func refreshShare() async {
+    func refreshShare(reportingError message: String? = nil) async {
+        if let message { errorMessage = message }
         guard let container, let share = currentShare else { return }
         do {
             if let refreshed = try await container.privateCloudDatabase.record(for: share.recordID) as? CKShare {
                 applyShare(refreshed)
             }
+        } catch let ckError as CKError where ckError.code == .unknownItem {
+            // Stopped from Manage Access or another device.
+            clearShare()
         } catch {
             errorMessage = Self.friendlyMessage(for: error)
         }
@@ -149,36 +200,24 @@ final class CloudKitSharingCoordinator {
 
         do {
             try await container.privateCloudDatabase.deleteRecord(withID: share.recordID)
-            UserDefaults.standard.removeObject(forKey: shareRecordIDKey)
-            currentShare = nil
-            shareURL = nil
-            participants = []
-            isOwner = true
+            clearShare()
+        } catch let ckError as CKError where ckError.code == .unknownItem {
+            clearShare()
         } catch {
             errorMessage = Self.friendlyMessage(for: error)
         }
     }
 
+    /// Removes a person (or revokes an unused invite link). Only possible on an
+    /// invite-only share; CloudKit doesn't allow editing participants of a public one.
     func remove(participant: CKShare.Participant) async {
-        guard let container, let share = currentShare else { return }
+        guard let share = currentShare, share.publicPermission == .none else { return }
         share.removeParticipant(participant)
         do {
-            let results = try await container.privateCloudDatabase.modifyRecords(saving: [share], deleting: [])
-            if let saved = try results.saveResults[share.recordID]?.get() as? CKShare {
-                applyShare(saved)
-            }
+            try await save(share)
         } catch {
             errorMessage = Self.friendlyMessage(for: error)
-        }
-    }
-
-    /// Called from AppDelegate when the user taps an iMessage/Mail share link.
-    func accept(shareMetadata: CKShare.Metadata) async {
-        guard let container else { return }
-        do {
-            _ = try await container.accept(shareMetadata)
-        } catch {
-            errorMessage = Self.friendlyMessage(for: error)
+            await refreshShare()
         }
     }
 
@@ -199,16 +238,6 @@ final class CloudKitSharingCoordinator {
     }
 
     // MARK: - Private
-
-    /// If an existing share has publicPermission == .none it will silently reject everyone
-    /// who taps the link ("Item Unavailable"). Upgrade it to .readWrite so any recipient
-    /// of the URL can accept without needing to be pre-approved.
-    private func ensureReadWritePermission(_ share: CKShare) async throws -> CKShare {
-        guard let container, share.publicPermission != .readWrite else { return share }
-        share.publicPermission = .readWrite
-        let results = try await container.privateCloudDatabase.modifyRecords(saving: [share], deleting: [])
-        return (try results.saveResults[share.recordID]?.get() as? CKShare) ?? share
-    }
 
     /// Returns the existing CKShare, checking UserDefaults first then scanning the zone
     /// directly on the server. The zone scan handles reinstalls where UserDefaults was cleared.
@@ -285,6 +314,14 @@ final class CloudKitSharingCoordinator {
         return nil
     }
 
+    private func clearShare() {
+        UserDefaults.standard.removeObject(forKey: shareRecordIDKey)
+        currentShare = nil
+        shareURL = nil
+        participants = []
+        isOwner = true
+    }
+
     private func applyShare(_ share: CKShare) {
         currentShare = share
         shareURL = share.url
@@ -316,7 +353,7 @@ final class CloudKitSharingCoordinator {
             case .unknownItem:
                 return "The previous share link expired. Please tap Share again to create a new one."
             default:
-                break
+                return SharedPlanFailure.message(for: ckError)
             }
         }
         return error.localizedDescription

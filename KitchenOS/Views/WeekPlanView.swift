@@ -29,6 +29,7 @@ enum PlanSource: String {
 struct WeekPlanView: View {
     @Environment(\.modelContext) public var modelContext
     @Environment(SharedPlanService.self) private var sharedPlan
+    @Environment(\.scenePhase) private var scenePhase
     @Query private var days: [Day]
     @Query private var allRecipes: [Recipe]
 
@@ -56,6 +57,7 @@ struct WeekPlanView: View {
 
     // Presentation state for Shared Plan recipe picker
     @State private var isShowingSharedRecipePicker = false
+    @State private var sharedMealToEdit: SharedMealEntry?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -77,7 +79,7 @@ struct WeekPlanView: View {
                         Text(err).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         Spacer()
                         Button("Retry") {
-                            Task { await sharedPlan.fetchMeals(for: dates(for: selectedPage), isOwner: isSharedPlanOwner) }
+                            Task { await refreshSharedPlan() }
                         }
                         .font(.caption.bold())
                     }
@@ -214,16 +216,32 @@ struct WeekPlanView: View {
         }
         .onChange(of: planSourceRaw) { _, _ in
             if planSource == .shared {
-                Task { await sharedPlan.fetchMeals(for: dates(for: selectedPage), isOwner: isSharedPlanOwner) }
+                Task { await refreshSharedPlan() }
             }
         }
-        .onChange(of: selectedPage) { _, _ in
-            if planSource == .shared {
-                Task { await sharedPlan.fetchMeals(for: dates(for: selectedPage), isOwner: isSharedPlanOwner) }
+        .onChange(of: isInSharedPlan) { _, inPlan in
+            if !inPlan { planSource = .mine }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active && planSource == .shared && isInSharedPlan {
+                Task { await refreshSharedPlan() }
             }
         }
-        .onChange(of: sharedPlan.hasAcceptedShare) { _, accepted in
-            if !accepted && !isSharedPlanOwner { planSource = .mine }
+        .sheet(item: $sharedMealToEdit) { entry in
+            SharedMealEditSheet(entry: entry) { edit in
+                Task { await sharedPlan.updateMeal(id: entry.id, edit: edit, isOwner: isSharedPlanOwner) }
+            }
+        }
+        .alert(
+            "Shared Plan",
+            isPresented: Binding(
+                get: { sharedPlan.lostAccessMessage != nil },
+                set: { if !$0 { sharedPlan.dismissLostAccessMessage() } }
+            )
+        ) {
+            Button("OK", role: .cancel) { sharedPlan.dismissLostAccessMessage() }
+        } message: {
+            Text(sharedPlan.lostAccessMessage ?? "")
         }
         .onAppear {
             Task {
@@ -233,7 +251,7 @@ struct WeekPlanView: View {
                     planSource = .mine
                 } else if planSource == .shared {
                     // Refresh the persisted shared view in the background.
-                    await sharedPlan.fetchMeals(for: dates(for: selectedPage), isOwner: isSharedPlanOwner)
+                    await refreshSharedPlan()
                 }
             }
         }
@@ -242,6 +260,10 @@ struct WeekPlanView: View {
     // Bridges the persisted raw string to the Picker's PlanSource selection.
     private var planSourceBinding: Binding<PlanSource> {
         Binding(get: { planSource }, set: { planSource = $0 })
+    }
+
+    private func refreshSharedPlan() async {
+        await sharedPlan.refresh(isOwner: isSharedPlanOwner)
     }
 
     // Ownership lives on the coordinator so the week plan and the meal planner agree.
@@ -256,6 +278,7 @@ struct WeekPlanView: View {
                 sharedMeals: sharedPlan.meals.filter { Calendar.current.isDate($0.date, inSameDayAs: date) },
                 isOwner: isSharedPlanOwner,
                 onOpenRecipe: { entry in openSharedRecipe(entry) },
+                onEdit: { sharedMealToEdit = $0 },
                 onPickerTapped: { type, pickerDate in
                     selectedMealTypeForPicker = type
                     selectedDateForPicker = pickerDate
@@ -292,7 +315,10 @@ struct WeekPlanView: View {
             return
         }
         // No local copy — show a transient, read-only recipe built from the snapshot.
-        recipeToNavigate = transfer.makeRecipe()
+        // Shared snapshots carry no photo, only the meal's thumbnail.
+        let recipe = transfer.makeRecipe()
+        if recipe.image == nil { recipe.image = entry.imageData }
+        recipeToNavigate = recipe
     }
 
     var headerDate: Date {
@@ -505,6 +531,7 @@ struct SharedDayColumn: View {
     let sharedMeals: [SharedMealEntry]
     let isOwner: Bool
     let onOpenRecipe: (SharedMealEntry) -> Void
+    let onEdit: (SharedMealEntry) -> Void
     let onPickerTapped: (MealType, Date) -> Void
 
     @State private var expandedSlots: Set<MealType> = []
@@ -544,12 +571,13 @@ struct SharedDayColumn: View {
                 expandUp: expandUp,
                 onTap: {
                     if let m = meal {
-                        // Open the recipe if this slot has one; custom meals have no snapshot.
-                        if m.sharedRecipeData != nil { onOpenRecipe(m) }
+                        // Custom meals have no recipe to open, so tapping edits them.
+                        if m.sharedRecipeData != nil { onOpenRecipe(m) } else { onEdit(m) }
                     } else {
                         onPickerTapped(type, date)
                     }
                 },
+                onEdit: { if let meal { onEdit(meal) } },
                 onDelete: {
                     if let m = meal {
                         Task { await sharedPlan.deleteMeal(id: m.id, isOwner: isOwner) }
@@ -574,8 +602,16 @@ struct SharedMealSlotView: View {
     let expandUp: Bool
 
     var onTap: () -> Void
+    var onEdit: () -> Void
     var onDelete: () -> Void
     var onCloseEmpty: (() -> Void)? = nil
+
+    private var subtitle: String? {
+        guard let meal else { return nil }
+        let guests = meal.guestCount.map { $0 == 1 ? "1 person" : "\($0) people" }
+        let parts = [guests, meal.notes.isEmpty ? nil : meal.notes].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -611,8 +647,8 @@ struct SharedMealSlotView: View {
                                 .fontWeight(.bold)
                                 .lineLimit(2)
                                 .foregroundStyle(meal.imageData != nil ? .white : .primary)
-                            if !meal.notes.isEmpty {
-                                Text(meal.notes)
+                            if let subtitle {
+                                Text(subtitle)
                                     .font(.system(size: 9))
                                     .foregroundStyle(meal.imageData != nil ? .white.opacity(0.8) : .secondary)
                                     .lineLimit(1)
@@ -630,6 +666,12 @@ struct SharedMealSlotView: View {
                 .contentShape(Rectangle())
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .onTapGesture { onTap() }
+                .contextMenu {
+                    if meal != nil {
+                        Button("Edit", systemImage: "pencil", action: onEdit)
+                        Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
+                    }
+                }
 
                 SlotCornerButton(
                     hasMeal: meal != nil,

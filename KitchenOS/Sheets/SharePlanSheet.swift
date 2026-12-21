@@ -8,13 +8,10 @@
 import SwiftUI
 import CloudKit
 
-// Custom share-plan sheet.
-//
-// Why not UICloudSharingController(preparationHandler:)?
-// That controller shows a blank UI when the CloudKit zone isn't ready yet — it has
-// no internal fallback for errors. Instead, we create the CKShare ourselves, then hand
-// the resulting URL to SwiftUI's ShareLink, which shows the standard iOS share sheet
-// (Messages, AirDrop, Copy Link, Mail…) and always works.
+// Invite sheet. The share is invite-only, so each link is a one-time URL that lets
+// exactly one person join; ShareLink then sends it through any app (Messages, Mail,
+// WhatsApp…). UICloudSharingController(preparationHandler:) is avoided because it
+// shows a blank UI when the CloudKit zone isn't ready yet.
 struct SharePlanSheet: View {
     let coordinator: CloudKitSharingCoordinator
     var onDismiss: (() -> Void)? = nil
@@ -85,7 +82,9 @@ struct SharePlanSheet: View {
             VStack(spacing: 8) {
                 Text("Invite someone to your plan")
                     .font(.title2.bold())
-                Text("Send this link to a partner or family member. They'll be able to view and edit your meal plan together with you.")
+                Text(coordinator.isLinkPublic
+                     ? "Anyone with this link can join and edit your meal plan."
+                     : "This link lets one person join and edit your meal plan.")
                     .font(.body)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
@@ -137,6 +136,13 @@ struct SharePlanSheet: View {
                     .background(Color(uiColor: .secondarySystemBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
+
+                if !coordinator.isLinkPublic {
+                    Button("New Link for Someone Else") {
+                        Task { await createShare(fresh: true) }
+                    }
+                    .font(.subheadline)
+                }
             }
         }
     }
@@ -175,22 +181,12 @@ struct SharePlanSheet: View {
 
     // MARK: - Share creation
 
-    private func createShare() async {
+    private func createShare(fresh: Bool = false) async {
         phase = .creating
-
-        await withCheckedContinuation { continuation in
-            coordinator.prepareShare { share, _, error in
-                DispatchQueue.main.async {
-                    if let error {
-                        phase = .error(CloudKitSharingCoordinator.friendlyMessage(for: error))
-                    } else if let url = share?.url {
-                        phase = .ready(url)
-                    } else {
-                        phase = .error("iCloud returned a share but no link was generated. Make sure you have at least one recipe or meal saved, wait a moment for iCloud to sync, then try again.")
-                    }
-                    continuation.resume()
-                }
-            }
+        do {
+            phase = .ready(try await coordinator.inviteURL(fresh: fresh))
+        } catch {
+            phase = .error(CloudKitSharingCoordinator.friendlyMessage(for: error))
         }
     }
 }

@@ -113,3 +113,31 @@ extension TransferRecipe {
         return try? JSONDecoder().decode(TransferRecipe.self, from: data)
     }
 }
+
+// MARK: - Shared-plan snapshot
+
+extension TransferRecipe {
+    /// The same recipe with every image dropped (recipe and ingredients).
+    /// Shared-plan records must stay under CloudKit's 1 MB record limit.
+    func withoutImages() -> TransferRecipe {
+        TransferRecipe(
+            id: id,
+            title: title,
+            summary: summary,
+            instructions: instructions,
+            imageData: nil,
+            typeRawValue: typeRawValue,
+            prepTime: prepTime,
+            cookTime: cookTime,
+            ingredients: ingredients.map {
+                TransferIngredient(
+                    name: $0.name, amount: $0.amount, unitRawValue: $0.unitRawValue,
+                    categoryRawValue: $0.categoryRawValue, desc: $0.desc, icon: $0.icon,
+                    imageData: nil, calories: $0.calories, tags: $0.tags
+                )
+            },
+            tags: tags,
+            bookId: bookId
+        )
+    }
+}
