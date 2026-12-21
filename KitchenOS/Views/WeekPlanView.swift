@@ -392,8 +392,8 @@ struct WeekPlanView: View {
             let types = sharedPlan.meals.filter { Calendar.current.isDate($0.date, inSameDayAs: date) }.map(\.mealType)
             return MealType.allCases.filter(types.contains)
         }
-        let present = plan(for: date)?.plannedMeals?.map(\.type) ?? []
-        return MealType.allCases.filter(present.contains)
+        let day = plan(for: date)
+        return MealType.allCases.filter { day?.meal(for: $0) != nil }
     }
 
     // Bridges the persisted raw string to the Picker's PlanSource selection.
@@ -522,49 +522,13 @@ struct WeekPlanView: View {
     }
 
     func assignRecipeToPlan(recipe: Recipe, type: MealType, date: Date) {
-        let snapshot = DataExchangeService.planSnapshot(recipe)
-        let currentPlan = plan(for: date)
-        if let existingPlan = currentPlan {
-            if let existingMeal = existingPlan.plannedMeals?.first(where: { $0.type == type }) {
-                existingMeal.recipe = recipe
-                existingMeal.sharedRecipeData = snapshot
-                existingMeal.title = nil
-                existingMeal.cookingType = .homeCooked
-            } else {
-                let newMeal = PlannedMeal(type: type, day: existingPlan, recipe: recipe)
-                newMeal.sharedRecipeData = snapshot
-                existingPlan.plannedMeals?.append(newMeal)
-            }
-        } else {
-            let newPlan = Day(date: date)
-            let newMeal = PlannedMeal(type: type, day: newPlan, recipe: recipe)
-            newMeal.sharedRecipeData = snapshot
-            newPlan.plannedMeals?.append(newMeal)
-            modelContext.insert(newPlan)
-        }
+        MealSlotEditor.assign(recipe: recipe, snapshot: DataExchangeService.planSnapshot(recipe), type: type,
+                              date: date, days: days, in: modelContext)
     }
 
     func assignCustomMealToPlan(title: String, type: MealType, cookingType: CookingType, date: Date) {
-        let currentPlan = plan(for: date)
-        if let existingPlan = currentPlan {
-            if let existingMeal = existingPlan.plannedMeals?.first(where: { $0.type == type }) {
-                existingMeal.recipe = nil
-                existingMeal.title = title.isEmpty ? cookingType.rawValue : title
-                existingMeal.cookingType = cookingType
-            } else {
-                let newMeal = PlannedMeal(type: type, day: existingPlan, recipe: nil)
-                newMeal.title = title.isEmpty ? cookingType.rawValue : title
-                newMeal.cookingType = cookingType
-                existingPlan.plannedMeals?.append(newMeal)
-            }
-        } else {
-            let newPlan = Day(date: date)
-            let newMeal = PlannedMeal(type: type, day: newPlan, recipe: nil)
-            newMeal.title = title.isEmpty ? cookingType.rawValue : title
-            newMeal.cookingType = cookingType
-            newPlan.plannedMeals?.append(newMeal)
-            modelContext.insert(newPlan)
-        }
+        MealSlotEditor.assignCustom(title: title, cookingType: cookingType, type: type, date: date, days: days,
+                                    in: modelContext)
     }
 }
 

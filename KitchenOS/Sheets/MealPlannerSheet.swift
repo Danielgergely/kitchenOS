@@ -129,26 +129,8 @@ struct MealPlannerSheet: View {
     }
 
     private func savePrivatePlan(snapshot: Data?) {
-        var targetDay = RecordDeduplicator.canonicalDay(in: allDays, for: selectedDate)
-
-        if targetDay == nil {
-            let newDay = Day(date: Calendar.current.startOfDay(for: selectedDate))
-            modelContext.insert(newDay)
-            targetDay = newDay
-        }
-
-        guard let day = targetDay else { return }
-
-        if let existingMeal = day.plannedMeals?.first(where: { $0.type == selectedMealType }) {
-            existingMeal.recipe = recipe
-            existingMeal.sharedRecipeData = snapshot
-            existingMeal.title = nil
-            existingMeal.cookingType = .homeCooked
-        } else {
-            let newMeal = PlannedMeal(type: selectedMealType, day: day, recipe: recipe)
-            newMeal.sharedRecipeData = snapshot
-            day.plannedMeals?.append(newMeal)
-        }
+        MealSlotEditor.assign(recipe: recipe, snapshot: snapshot, type: selectedMealType, date: selectedDate,
+                              days: allDays, in: modelContext)
     }
 }
 

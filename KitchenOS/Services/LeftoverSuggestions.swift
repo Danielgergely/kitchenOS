@@ -106,7 +106,7 @@ struct LeftoverReport {
         let from = calendar.startOfDay(for: start)
         let to = calendar.date(byAdding: .day, value: days, to: from) ?? from
         let inWindow = meals.filter { meal in
-            guard let date = meal.day?.date else { return false }
+            guard let date = meal.day?.date, meal.isShownInSlot else { return false }
             return date >= from && date < to
         }
         let planned = inWindow.filter {

@@ -518,7 +518,7 @@ enum ShoppingListBuilder {
         guard let to = calendar.date(byAdding: .day, value: days, to: from) else { return [] }
         let all = (try? context.fetch(FetchDescriptor<PlannedMeal>())) ?? []
         return all.filter { meal in
-            guard let date = meal.day?.date, date >= from, date < to else { return false }
+            guard let date = meal.day?.date, date >= from, date < to, meal.isShownInSlot else { return false }
             return meal.recipe != nil && meal.cookedAt == nil && (meal.cookingType ?? .homeCooked) == .homeCooked
         }
     }
