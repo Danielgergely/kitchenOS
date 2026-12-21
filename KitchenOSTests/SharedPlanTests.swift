@@ -188,3 +188,11 @@ struct SharedPlanModelTests {
         #expect(JoinedPlan(zoneName: "z").zoneID == nil)
     }
 }
+
+@MainActor
+struct SharedPlanSubscriptionTests {
+    @Test func ignoresPushesThatAreNotOurs() async {
+        #expect(await SharedPlanSubscriptions.handle([:]) == nil)
+        #expect(await SharedPlanSubscriptions.handle(["aps": ["content-available": 1]]) == nil)
+    }
+}

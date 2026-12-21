@@ -81,7 +81,9 @@ final class CloudKitSharingCoordinator {
         // or by being added in Manage Access. The plain share URL admits no one.
         share.publicPermission = .none
 
-        return try await save(share)
+        let saved = try await save(share)
+        await SharedPlanSubscriptions.ensureSubscribed(isOwner: true)
+        return saved
     }
 
     /// True for shares created before invite-only: anyone holding the link can join.

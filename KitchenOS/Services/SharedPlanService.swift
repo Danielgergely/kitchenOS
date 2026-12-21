@@ -133,6 +133,7 @@ final class SharedPlanService {
                 try await fetchChanges(zoneID: zoneID, in: database)
             }
             error = nil
+            await SharedPlanSubscriptions.ensureSubscribed(isOwner: isOwner)
         } catch {
             switch SharedPlanFailure.classify(error) {
             case .lostAccess:

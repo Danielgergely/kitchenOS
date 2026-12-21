@@ -72,6 +72,25 @@ struct KitchenOSApp: App {
 // Handles the "Join shared plan" tap from iMessage / Mail / etc.
 class AppDelegate: NSObject, UIApplicationDelegate {
 
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        // Silent pushes for the shared plan (see SharedPlanSubscriptions).
+        application.registerForRemoteNotifications()
+        return true
+    }
+
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        Task {
+            completionHandler(await SharedPlanSubscriptions.handle(userInfo) ?? .noData)
+        }
+    }
+
     // Cold-launch path: app not running when share link is tapped.
     func application(
         _ application: UIApplication,
