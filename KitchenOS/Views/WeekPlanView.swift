@@ -30,6 +30,8 @@ struct WeekPlanView: View {
     @Environment(\.modelContext) public var modelContext
     @Environment(SharedPlanService.self) private var sharedPlan
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var days: [Day]
     @Query private var allRecipes: [Recipe]
 
@@ -38,6 +40,8 @@ struct WeekPlanView: View {
     @State private var baseDate = Date()
     @State private var selectedPage: Int = 0
     @State private var viewMode: ViewMode = .week
+    /// Compact width: the shown day, in days from today.
+    @State private var dayOffset = 0
 
     // Persisted across launches so the chosen view (My Plan / Shared) sticks.
     @AppStorage("weekPlan.planSource") private var planSourceRaw: String = PlanSource.mine.rawValue
@@ -63,146 +67,13 @@ struct WeekPlanView: View {
     @State private var cookedMessage: String?
     @State private var cookedToastTask: Task<Void, Never>?
 
-    var body: some View {
-        VStack(spacing: 0) {
-            // Loading / error feedback for shared plan mode.
-            // Only show the spinner on a true cold load (no cached meals) — when meals
-            // are already on screen we refresh silently in the background.
-            if planSource == .shared && isInSharedPlan {
-                if sharedPlan.isLoading && sharedPlan.meals.isEmpty {
-                    HStack(spacing: 8) {
-                        ProgressView().scaleEffect(0.8)
-                        Text("Loading shared plan…").font(.caption).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(.bar)
-                } else if let err = sharedPlan.error {
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        Text(err).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                        Spacer()
-                        Button("Retry") {
-                            Task { await refreshSharedPlan() }
-                        }
-                        .font(.caption.bold())
-                    }
-                    .padding(.horizontal)
-                    .padding(.vertical, 6)
-                    .background(Color.orange.opacity(0.1))
-                }
-            }
-
-            if planSource == .mine || !isInSharedPlan, let start = leftoverWindowStart {
-                LeftoversPanel(start: start) { recipe, slot in
-                    withAnimation(.spring()) {
-                        assignRecipeToPlan(recipe: recipe, type: slot.type, date: slot.date)
-                    }
-                }
-            }
-
-            GeometryReader { geometry in
-                let columnSpacing: CGFloat = 4
-                let totalSpacing = columnSpacing * CGFloat(viewMode.rawValue - 1)
-                let availableSpace = geometry.size.width - totalSpacing - 16
-                let calculatedWidth = availableSpace / CGFloat(viewMode.rawValue)
-                let columnWidth = viewMode == .week ? max(calculatedWidth, 160) : calculatedWidth
-
-                TabView(selection: $selectedPage) {
-                    ForEach(-50...50, id: \.self) { pageOffset in
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: columnSpacing) {
-                                ForEach(dates(for: pageOffset), id: \.self) { date in
-                                    columnView(for: date)
-                                        .frame(width: columnWidth)
-                                }
-                            }
-                            .padding(.horizontal, 8)
-                            .frame(minWidth: geometry.size.width)
-                        }
-                        .tag(pageOffset)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .padding(.top, 4)
-                .background(Color(uiColor: .systemGroupedBackground))
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if let cookedMessage {
-                CookedToast(message: cookedMessage) {
-                    pantry.undoCook(in: modelContext)
-                    dismissCookedToast()
-                }
-                .padding(.bottom, 24)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationTitle(headerDate.formatted("MMMM yyyy"))
-        .sheet(item: $recipeToNavigate) { recipe in
-            RecipeDetailView(recipe: recipe)
-        }
-        .sheet(item: $mealForNotes) { meal in
-            MealNotesSheet(meal: meal)
-        }
-        // My Plan recipe picker
-        .sheet(isPresented: $isShowingRecipePicker) {
-            RecipePickerSheet(
-                onSelectRecipe: { recipe in
-                    if let type = selectedMealTypeForPicker, let date = selectedDateForPicker {
-                        assignRecipeToPlan(recipe: recipe, type: type, date: date)
-                    }
-                },
-                onSelectCustomMeal: { title, cookingType in
-                    if let type = selectedMealTypeForPicker, let date = selectedDateForPicker {
-                        assignCustomMealToPlan(title: title, type: type, cookingType: cookingType, date: date)
-                    }
-                }
-            )
-        }
-        // Shared Plan recipe picker — writes to CloudKit shared zone
-        .sheet(isPresented: $isShowingSharedRecipePicker) {
-            RecipePickerSheet(
-                onSelectRecipe: { recipe in
-                    if let type = selectedMealTypeForPicker, let date = selectedDateForPicker {
-                        let snapshot = DataExchangeService.snapshotRecipe(recipe)
-                        Task { await sharedPlan.addMeal(date: date, mealType: type, title: recipe.title, notes: "", recipeData: snapshot, isOwner: isSharedPlanOwner) }
-                    }
-                },
-                onSelectCustomMeal: { title, cookingType in
-                    if let type = selectedMealTypeForPicker, let date = selectedDateForPicker {
-                        let displayTitle = title.isEmpty ? cookingType.rawValue : title
-                        Task { await sharedPlan.addMeal(date: date, mealType: type, title: displayTitle, notes: "", recipeData: nil, isOwner: isSharedPlanOwner) }
-                    }
-                }
-            )
-        }
-        // Sharing management sheet — dedicated view for both owners and participants
-        .sheet(isPresented: $showSharingSheet) {
-            SharingSheet(coordinator: coordinator)
-        }
-        .toolbar {
+    @ToolbarContentBuilder
+    private var regularToolbar: some ToolbarContent {
             ToolbarItem(placement: .topBarLeading) {
-                HStack(spacing: 8) {
-                    Picker("View", selection: $viewMode) {
-                        ForEach(ViewMode.allCases, id: \.self) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 200)
-
-                    // Toggle for participants (accepted share) and owners (created a share).
-                    // Owner's plan IS the shared plan, but the toggle lets them confirm what others see.
-                    if isInSharedPlan {
-                        Picker("Plan", selection: planSourceBinding) {
-                            Text("My Plan").tag(PlanSource.mine)
-                            Text("Shared").tag(PlanSource.shared)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 170)
-                    }
+                // Falls back to menus when the detail column is narrow (Split View, Slide Over).
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { viewModePicker.pickerStyle(.segmented).frame(maxWidth: 200); planPicker(segmented: true) }
+                    HStack(spacing: 8) { viewModePicker.pickerStyle(.menu); planPicker(segmented: false) }
                 }
                 .buttonStyle(.plain)
             }
@@ -231,6 +102,119 @@ struct WeekPlanView: View {
                     }
                 }
             }
+    }
+
+    @ToolbarContentBuilder
+    private var compactToolbar: some ToolbarContent {
+        if isInSharedPlan {
+            ToolbarItem(placement: .principal) {
+                planPicker(segmented: true)
+                    .frame(maxWidth: 220)
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) { dayOffset = 0 }
+            } label: {
+                Text("Today")
+            }
+            .disabled(dayOffset == 0)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                showSharingSheet = true
+            } label: {
+                Image(systemName: isInSharedPlan ? "person.2.fill" : "person.2")
+            }
+            .accessibilityLabel("Share plan")
+        }
+    }
+
+    private var viewModePicker: some View {
+        Picker("View", selection: $viewMode) {
+            ForEach(ViewMode.allCases, id: \.self) { mode in
+                Text(mode.title).tag(mode)
+            }
+        }
+    }
+
+    // Toggle for participants (accepted share) and owners (created a share).
+    // Owner's plan IS the shared plan, but the toggle lets them confirm what others see.
+    @ViewBuilder
+    private func planPicker(segmented: Bool) -> some View {
+        if isInSharedPlan {
+            Picker("Plan", selection: planSourceBinding) {
+                Text("My Plan").tag(PlanSource.mine)
+                Text("Shared").tag(PlanSource.shared)
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    private var isCompact: Bool { sizeClass == .compact }
+
+    var body: some View {
+        Group {
+            if isCompact { compactContent } else { regularContent }
+        }
+        .overlay(alignment: .bottom) {
+            if let cookedMessage {
+                CookedToast(message: cookedMessage) {
+                    pantry.undoCook(in: modelContext)
+                    dismissCookedToast()
+                }
+                .padding(.bottom, 24)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle((isCompact ? shownDate : headerDate).formatted("MMMM yyyy"))
+        .sheet(item: $recipeToNavigate) { recipe in
+            RecipeDetailView(recipe: recipe)
+        }
+        .sheet(item: $mealForNotes) { meal in
+            MealNotesSheet(meal: meal)
+        }
+        // My Plan recipe picker
+        .sheet(isPresented: $isShowingRecipePicker) {
+            RecipePickerSheet(
+                onSelectRecipe: { recipe in
+                    if let type = selectedMealTypeForPicker, let date = selectedDateForPicker {
+                        assignRecipeToPlan(recipe: recipe, type: type, date: date)
+                    }
+                },
+                onSelectCustomMeal: { title, cookingType in
+                    if let type = selectedMealTypeForPicker, let date = selectedDateForPicker {
+                        assignCustomMealToPlan(title: title, type: type, cookingType: cookingType, date: date)
+                    }
+                }
+            )
+            .presentationDetents([.medium, .large])
+        }
+        // Shared Plan recipe picker — writes to CloudKit shared zone
+        .sheet(isPresented: $isShowingSharedRecipePicker) {
+            RecipePickerSheet(
+                onSelectRecipe: { recipe in
+                    if let type = selectedMealTypeForPicker, let date = selectedDateForPicker {
+                        let snapshot = DataExchangeService.snapshotRecipe(recipe)
+                        Task { await sharedPlan.addMeal(date: date, mealType: type, title: recipe.title, notes: "", recipeData: snapshot, isOwner: isSharedPlanOwner) }
+                    }
+                },
+                onSelectCustomMeal: { title, cookingType in
+                    if let type = selectedMealTypeForPicker, let date = selectedDateForPicker {
+                        let displayTitle = title.isEmpty ? cookingType.rawValue : title
+                        Task { await sharedPlan.addMeal(date: date, mealType: type, title: displayTitle, notes: "", recipeData: nil, isOwner: isSharedPlanOwner) }
+                    }
+                }
+            )
+            .presentationDetents([.medium, .large])
+        }
+        // Sharing management sheet — dedicated view for both owners and participants
+        .sheet(isPresented: $showSharingSheet) {
+            SharingSheet(coordinator: coordinator)
+        }
+        .toolbar {
+            if isCompact { compactToolbar } else { regularToolbar }
         }
         .onChange(of: viewMode) { _, _ in
             baseDate = headerDate
@@ -279,6 +263,139 @@ struct WeekPlanView: View {
         }
     }
 
+    @ViewBuilder
+    private var sharedBanners: some View {
+            // Loading / error feedback for shared plan mode.
+        // Only show the spinner on a true cold load (no cached meals) — when meals
+        // are already on screen we refresh silently in the background.
+        if planSource == .shared && isInSharedPlan {
+            if sharedPlan.isLoading && sharedPlan.meals.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.8)
+                    Text("Loading shared plan…").font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(.bar)
+            } else if let err = sharedPlan.error {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(err).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Spacer()
+                    Button("Retry") {
+                        Task { await refreshSharedPlan() }
+                    }
+                    .font(.caption.bold())
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 6)
+                .background(Color.orange.opacity(0.1))
+            }
+        }
+
+    }
+
+    private var regularContent: some View {
+        VStack(spacing: 0) {
+            sharedBanners
+
+            if planSource == .mine || !isInSharedPlan, let start = leftoverWindowStart {
+                LeftoversPanel(start: start) { recipe, slot in
+                    withAnimation(.spring()) {
+                        assignRecipeToPlan(recipe: recipe, type: slot.type, date: slot.date)
+                    }
+                }
+            }
+
+            GeometryReader { geometry in
+                let columnSpacing: CGFloat = 4
+                let totalSpacing = columnSpacing * CGFloat(viewMode.rawValue - 1)
+                let availableSpace = geometry.size.width - totalSpacing - 16
+                let calculatedWidth = availableSpace / CGFloat(viewMode.rawValue)
+                let columnWidth = viewMode == .week ? max(calculatedWidth, 160) : calculatedWidth
+
+                TabView(selection: $selectedPage) {
+                    ForEach(-50...50, id: \.self) { pageOffset in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: columnSpacing) {
+                                ForEach(dates(for: pageOffset), id: \.self) { date in
+                                    columnView(for: date)
+                                        .frame(width: columnWidth)
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .frame(minWidth: geometry.size.width)
+                        }
+                        .tag(pageOffset)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .padding(.top, 4)
+                .background(Color(uiColor: .systemGroupedBackground))
+            }
+        }
+    }
+
+    // MARK: Compact: one day per page
+
+    private var today: Date { Calendar.current.startOfDay(for: Date()) }
+
+    private func day(at offset: Int) -> Date {
+        Calendar.current.date(byAdding: .day, value: offset, to: today) ?? today
+    }
+
+    private var shownDate: Date { day(at: dayOffset) }
+
+    private var compactContent: some View {
+        VStack(spacing: 0) {
+            sharedBanners
+            WeekStrip(selected: shownDate, mealTypes: mealTypes(on:)) { date in
+                let days = Calendar.current.dateComponents([.day], from: today, to: Calendar.current.startOfDay(for: date)).day ?? 0
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) { dayOffset = days }
+            }
+            TabView(selection: $dayOffset) {
+                ForEach(-120...120, id: \.self) { offset in
+                    dayPage(offset)
+                        .tag(offset)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
+
+    private func dayPage(_ offset: Int) -> some View {
+        let date = day(at: offset)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                Text(date.formatted("EEEE, d MMMM"))
+                    .font(.title2.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                columnView(for: date, isPage: true)
+                if planSource == .mine || !isInSharedPlan, date >= today {
+                    LeftoversPanel(start: date, isCard: true) { recipe, slot in
+                        withAnimation(.spring()) {
+                            assignRecipeToPlan(recipe: recipe, type: slot.type, date: slot.date)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+    }
+
+    /// Slots filled on a day, for the dots in the week strip.
+    private func mealTypes(on date: Date) -> [MealType] {
+        if planSource == .shared && isInSharedPlan {
+            let types = sharedPlan.meals.filter { Calendar.current.isDate($0.date, inSameDayAs: date) }.map(\.mealType)
+            return MealType.allCases.filter(types.contains)
+        }
+        let present = plan(for: date)?.plannedMeals?.map(\.type) ?? []
+        return MealType.allCases.filter(present.contains)
+    }
+
     // Bridges the persisted raw string to the Picker's PlanSource selection.
     private var planSourceBinding: Binding<PlanSource> {
         Binding(get: { planSource }, set: { planSource = $0 })
@@ -293,12 +410,13 @@ struct WeekPlanView: View {
     var isInSharedPlan: Bool { coordinator.isInSharedPlan }
 
     @ViewBuilder
-    func columnView(for date: Date) -> some View {
+    func columnView(for date: Date, isPage: Bool = false) -> some View {
         if planSource == .shared && isInSharedPlan {
             SharedDayColumn(
                 date: date,
                 sharedMeals: sharedPlan.meals.filter { Calendar.current.isDate($0.date, inSameDayAs: date) },
                 isOwner: isSharedPlanOwner,
+                isPage: isPage,
                 onOpenRecipe: { entry in openSharedRecipe(entry) },
                 onEdit: { sharedMealToEdit = $0 },
                 onPickerTapped: { type, pickerDate in
@@ -312,6 +430,7 @@ struct WeekPlanView: View {
                 date: date,
                 plan: plan(for: date),
                 getPlan: { queryDate in plan(for: queryDate) },
+                isPage: isPage,
                 onRecipeTapped: { recipeToNavigate = $0 },
                 onNotesTapped: { mealForNotes = $0 },
                 onCooked: { markCooked($0) },
@@ -463,6 +582,9 @@ struct DayColumn: View {
     @State private var expandedSlots: Set<MealType> = []
     @State private var mealPendingDelete: PlannedMeal?
 
+    /// Compact width: all four slots as full-width cards, no column chrome.
+    var isPage = false
+
     let onRecipeTapped: (Recipe) -> Void
     let onNotesTapped: (PlannedMeal) -> Void
     let onCooked: (PlannedMeal) -> Void
@@ -491,17 +613,7 @@ struct DayColumn: View {
     }
 
     var body: some View {
-        VStack(spacing: 4) {
-            DayColumnHeader(date: date)
-
-            slot(for: .breakfast, isCollapsible: true)
-            slot(for: .lunch)
-            slot(for: .dinner)
-            slot(for: .snack, isCollapsible: true, expandUp: true)
-        }
-        .padding(4)
-        .background(Color(uiColor: .systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        layout
         .confirmationDialog(
             "Remove \(mealPendingDelete?.displayTitle ?? "meal") from the plan?",
             isPresented: Binding(
@@ -518,6 +630,36 @@ struct DayColumn: View {
                     expandedSlots.remove(type)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var layout: some View {
+        if isPage {
+            VStack(alignment: .leading, spacing: 20) {
+                ForEach(MealType.allCases, id: \.self) { type in
+                    VStack(alignment: .leading, spacing: 8) {
+                        SlotLabel(type: type)
+                        if plan?.meal(for: type) == nil {
+                            EmptySlotCard(slot: type) { onPickerTapped(type, date) }
+                        } else {
+                            slot(for: type)
+                        }
+                    }
+                }
+            }
+        } else {
+            VStack(spacing: 4) {
+                DayColumnHeader(date: date)
+
+                slot(for: .breakfast, isCollapsible: true)
+                slot(for: .lunch)
+                slot(for: .dinner)
+                slot(for: .snack, isCollapsible: true, expandUp: true)
+            }
+            .padding(4)
+            .background(Color(uiColor: .systemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
         }
     }
 
@@ -573,7 +715,8 @@ struct DayColumn: View {
                     PantryService.shared.canCook(meal) ? { onCooked(meal) } : nil
                 },
                 leftoverImageData: leftoverImage,
-                onMakesExtra: { planLeftoversTomorrow(after: type) }
+                onMakesExtra: { planLeftoversTomorrow(after: type) },
+                isCompact: isPage
             )
         }
     }
@@ -629,28 +772,45 @@ struct SharedDayColumn: View {
     let date: Date
     let sharedMeals: [SharedMealEntry]
     let isOwner: Bool
+    var isPage = false
     let onOpenRecipe: (SharedMealEntry) -> Void
     let onEdit: (SharedMealEntry) -> Void
     let onPickerTapped: (MealType, Date) -> Void
 
     @State private var expandedSlots: Set<MealType> = []
 
+    @ViewBuilder
     var body: some View {
-        VStack(spacing: 4) {
-            DayColumnHeader(date: date)
+        if isPage {
+            VStack(alignment: .leading, spacing: 20) {
+                ForEach(MealType.allCases, id: \.self) { type in
+                    VStack(alignment: .leading, spacing: 8) {
+                        SlotLabel(type: type)
+                        if sharedMeals.contains(where: { $0.mealType == type }) {
+                            sharedSlot(for: type)
+                        } else {
+                            EmptySlotCard(slot: type) { onPickerTapped(type, date) }
+                        }
+                    }
+                }
+            }
+        } else {
+            VStack(spacing: 4) {
+                DayColumnHeader(date: date)
 
-            sharedSlot(for: .breakfast, isCollapsible: true)
-            sharedSlot(for: .lunch)
-            sharedSlot(for: .dinner)
-            sharedSlot(for: .snack, isCollapsible: true, expandUp: true)
+                sharedSlot(for: .breakfast, isCollapsible: true)
+                sharedSlot(for: .lunch)
+                sharedSlot(for: .dinner)
+                sharedSlot(for: .snack, isCollapsible: true, expandUp: true)
+            }
+            .padding(4)
+            .background(Color(uiColor: .systemBackground).opacity(0.95))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color.blue.opacity(0.2), lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 12))
         }
-        .padding(4)
-        .background(Color(uiColor: .systemBackground).opacity(0.95))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Color.blue.opacity(0.2), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     @ViewBuilder
@@ -668,6 +828,7 @@ struct SharedDayColumn: View {
                 title: type.rawValue,
                 meal: meal,
                 expandUp: expandUp,
+                isCompact: isPage,
                 onTap: {
                     if let m = meal {
                         // Custom meals have no recipe to open, so tapping edits them.
@@ -699,6 +860,7 @@ struct SharedMealSlotView: View {
     let title: String
     let meal: SharedMealEntry?
     let expandUp: Bool
+    var isCompact = false
 
     var onTap: () -> Void
     var onEdit: () -> Void
@@ -712,7 +874,25 @@ struct SharedMealSlotView: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    @ViewBuilder
     var body: some View {
+        if isCompact, let meal {
+            MealCard(
+                slot: meal.mealType,
+                title: meal.recipeTitle ?? meal.mealType.rawValue.capitalized,
+                meta: [subtitle].compactMap { $0 },
+                imageData: meal.imageData,
+                onTap: onTap
+            ) {
+                Button("Edit", systemImage: "pencil", action: onEdit)
+                Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
+            }
+        } else {
+            columnBody
+        }
+    }
+
+    private var columnBody: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.uppercased())
                 .font(.system(size: 10, weight: .bold))
@@ -779,6 +959,78 @@ struct SharedMealSlotView: View {
                     onCloseEmpty: onCloseEmpty
                 )
             }
+        }
+    }
+}
+
+// MARK: - Week strip (compact)
+
+/// Seven days of the shown week with a dot per planned slot; tap a day to jump to it.
+struct WeekStrip: View {
+    let selected: Date
+    let mealTypes: (Date) -> [MealType]
+    let onSelect: (Date) -> Void
+
+    private var days: [Date] {
+        let cal = Calendar.current
+        let start = cal.dateInterval(of: .weekOfYear, for: selected)?.start ?? selected
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(days, id: \.self) { date in
+                dayButton(date)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private func dayButton(_ date: Date) -> some View {
+        let cal = Calendar.current
+        let isSelected = cal.isDate(date, inSameDayAs: selected)
+        let isToday = cal.isDateInToday(date)
+        let types = mealTypes(date)
+        return Button { onSelect(date) } label: {
+            VStack(spacing: 4) {
+                Text(date.formatted("EEE"))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Text(date.formatted("d"))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(isSelected ? Color.white : (isToday ? Color.accentColor : Color.primary))
+                    .frame(width: 36, height: 36)
+                    .background {
+                        if isSelected {
+                            Circle().fill(isToday ? Color.accentColor : Color.primary)
+                        } else if isToday {
+                            Circle().strokeBorder(Color.accentColor, lineWidth: 1.5)
+                        }
+                    }
+                HStack(spacing: 3) {
+                    ForEach(types, id: \.self) { type in
+                        Circle().fill(Self.color(type)).frame(width: 5, height: 5)
+                    }
+                }
+                .frame(height: 5)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(date.formatted("EEEE d MMMM") + (isToday ? ", today" : ""))
+        .accessibilityValue(types.isEmpty ? "No meals planned" : "\(types.count) meals planned")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private static func color(_ type: MealType) -> Color {
+        switch type {
+        case .breakfast: return .yellow
+        case .lunch: return .green
+        case .dinner: return .indigo
+        case .snack: return .orange
         }
     }
 }

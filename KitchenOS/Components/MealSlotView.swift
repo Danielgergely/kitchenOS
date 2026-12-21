@@ -30,9 +30,46 @@ struct MealSlotView: View {
     /// Called after "Make Extra for Tomorrow" is switched on.
     var onMakesExtra: (() -> Void)? = nil
 
+    /// One-day-per-page layout on compact width: a full-width card with an actions menu.
+    var isCompact = false
+
     @State private var showingRatingPopover = false
-    
+
     var body: some View {
+        if isCompact, let meal {
+            compactCard(meal)
+                .contextMenu { actions }
+                .popover(isPresented: $showingRatingPopover) { RatingPopover(meal: meal) }
+        } else {
+            columnBody
+        }
+    }
+
+    private func compactCard(_ meal: PlannedMeal) -> some View {
+        let cooking = meal.cookingType ?? .homeCooked
+        var meta: [String] = []
+        if let recipe = meal.recipe {
+            meta.append("\(recipe.prepTime.totalMinutes) min")
+            if let people = meal.guestCount { meta.append(people == 1 ? "1 person" : "\(people) people") }
+            if meal.makesExtra { meta.append("Makes extra") }
+        } else if cooking != .homeCooked {
+            meta.append(cooking.rawValue)
+        }
+        return MealCard(
+            slot: meal.type,
+            title: meal.displayTitle,
+            meta: meta,
+            imageData: meal.recipe?.image ?? leftoverImageData,
+            symbol: cooking.icon,
+            tint: cooking.color,
+            rating: meal.ratingGiven,
+            isCooked: meal.cookedAt != nil,
+            imageOpacity: cooking == .leftovers ? 0.4 : 1,
+            onTap: onTap
+        ) { actions }
+    }
+
+    private var columnBody: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.uppercased())
                 .font(.system(size: 10, weight: .bold))
@@ -130,63 +167,7 @@ struct MealSlotView: View {
                 )
             }
         }
-        .contextMenu {
-            if let onCooked {
-                Button {
-                    onCooked()
-                } label: {
-                    Label("Cooked", systemImage: "frying.pan")
-                }
-            } else if meal?.cookedAt != nil {
-                Label("Cooked", systemImage: "checkmark")
-                    .foregroundStyle(.secondary)
-            }
-
-            if let meal, meal.recipe != nil, (meal.cookingType ?? .homeCooked) == .homeCooked {
-                Picker(selection: peopleBinding(meal)) {
-                    Text("As in Recipe").tag(0)
-                    ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
-                } label: {
-                    Label(meal.guestCount.map { $0 == 1 ? "1 Person" : "\($0) People" } ?? "People",
-                          systemImage: "person.2")
-                }
-                .pickerStyle(.menu)
-
-                Toggle(isOn: makesExtraBinding(meal)) {
-                    Label("Make Extra for Tomorrow", systemImage: "takeoutbag.and.cup.and.straw")
-                }
-            }
-
-            if let meal = meal, meal.recipe != nil || meal.cookingType == .eatingOut {
-                Button {
-                    showingRatingPopover = true
-                } label: {
-                    Label("Rate Meal...", systemImage: "star")
-                }
-
-                if meal.ratingGiven != nil {
-                    Button(role: .destructive) {
-                        meal.ratingGiven = nil
-                    } label: {
-                        Label("Clear Rating", systemImage: "slash.circle")
-                    }
-                }
-            }
-
-            // Save a shared recipe to personal library
-            if let save = onSaveToLibrary {
-                Divider()
-                Button {
-                    save()
-                } label: {
-                    Label("Save to My Library", systemImage: "square.and.arrow.down")
-                }
-            } else if isAlreadySaved {
-                Divider()
-                Label("Owned by Both", systemImage: "person.2.checkmark")
-                    .foregroundStyle(.secondary)
-            }
-        }
+        .contextMenu { actions }
         .popover(isPresented: $showingRatingPopover) {
             if let meal = meal {
                 RatingPopover(meal: meal)
@@ -194,6 +175,72 @@ struct MealSlotView: View {
         }
     }
     
+    @ViewBuilder
+    private var actions: some View {
+        if let onCooked {
+            Button {
+                onCooked()
+            } label: {
+                Label("Cooked", systemImage: "frying.pan")
+            }
+        } else if meal?.cookedAt != nil {
+            Label("Cooked", systemImage: "checkmark")
+                .foregroundStyle(.secondary)
+        }
+
+        if let meal, meal.recipe != nil, (meal.cookingType ?? .homeCooked) == .homeCooked {
+            Picker(selection: peopleBinding(meal)) {
+                Text("As in Recipe").tag(0)
+                ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
+            } label: {
+                Label(meal.guestCount.map { $0 == 1 ? "1 Person" : "\($0) People" } ?? "People",
+                      systemImage: "person.2")
+            }
+            .pickerStyle(.menu)
+
+            Toggle(isOn: makesExtraBinding(meal)) {
+                Label("Make Extra for Tomorrow", systemImage: "takeoutbag.and.cup.and.straw")
+            }
+        }
+
+        if let meal = meal, meal.recipe != nil || meal.cookingType == .eatingOut {
+            Button {
+                showingRatingPopover = true
+            } label: {
+                Label("Rate Meal...", systemImage: "star")
+            }
+
+            if meal.ratingGiven != nil {
+                Button(role: .destructive) {
+                    meal.ratingGiven = nil
+                } label: {
+                    Label("Clear Rating", systemImage: "slash.circle")
+                }
+            }
+        }
+
+        // Save a shared recipe to personal library
+        if let save = onSaveToLibrary {
+            Divider()
+            Button {
+                save()
+            } label: {
+                Label("Save to My Library", systemImage: "square.and.arrow.down")
+            }
+        } else if isAlreadySaved {
+            Divider()
+            Label("Owned by Both", systemImage: "person.2.checkmark")
+                .foregroundStyle(.secondary)
+        }
+
+        if isCompact {
+            Divider()
+            Button(role: .destructive, action: onDelete) {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+
     private func peopleBinding(_ meal: PlannedMeal) -> Binding<Int> {
         Binding(get: { meal.guestCount ?? 0 }, set: { meal.guestCount = $0 > 0 ? $0 : nil })
     }

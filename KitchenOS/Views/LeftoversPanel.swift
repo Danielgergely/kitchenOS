@@ -11,6 +11,8 @@ import SwiftData
 
 struct LeftoversPanel: View {
     let start: Date
+    /// Compact width: a rounded card inside a page instead of a full-width bar.
+    var isCard = false
     let onPlan: (Recipe, LeftoverSuggester.Slot) -> Void
 
     @Query private var meals: [PlannedMeal]
@@ -42,9 +44,16 @@ struct LeftoversPanel: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.vertical, isCard ? 12 : 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.bar)
+            .background {
+                if isCard {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                } else {
+                    Rectangle().fill(.bar)
+                }
+            }
             .sheet(item: $packSizeKey) { target in
                 PackSizeSheet(target: target) { packSizeVersion += 1 }
             }
