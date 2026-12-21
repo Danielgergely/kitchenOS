@@ -79,6 +79,7 @@ enum SampleData {
         let stock: [(String, Double, Unit, PantryArea, Int?)] = [
             ("Spaghetti", 500, .g, .cupboard, nil), ("Olive oil", 700, .ml, .cupboard, nil), ("Eggs", 6, .piece, .fridge, 9),
             ("Butter", 250, .g, .fridge, 14), ("Chicken breast", 400, .g, .freezer, 60), ("Paprika", 40, .g, .spices, nil),
+            ("Baby spinach", 150, .g, .fridge, 1), ("Yoghurt", 500, .g, .fridge, 2),
         ]
         for (name, amount, unit, area, days) in stock {
             context.insert(PantryItem(name: name, amount: amount, unit: unit, area: area,

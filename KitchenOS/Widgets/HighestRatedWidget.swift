@@ -46,12 +46,14 @@ struct HighestRatedWidget: View {
                     
                     if let rating = recipe.averageRating {
                         HStack(spacing: 2) {
-                            ForEach(0..<Int(rating.rounded()), id: \.self) { _ in
+                            ForEach(0..<max(0, Int(rating.rounded())), id: \.self) { _ in
                                 Image(systemName: "star.fill")
                                     .font(size == .large ? .subheadline : .caption2)
                                     .foregroundStyle(.yellow)
                             }
                         }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Rated \(Int(rating.rounded())) of 5")
                     }
                     
                     // The extra details ONLY show if it's a .large widget

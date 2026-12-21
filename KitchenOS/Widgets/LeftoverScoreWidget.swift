@@ -32,7 +32,7 @@ struct LeftoverScoreWidget: View {
             .accessibilityHidden(true)
         } extraStats: {
             Text(score.map { "\($0)" } ?? "–")
-                .font(.system(size: size == .large ? 48 : 36, weight: .bold, design: .rounded))
+                .font(.system(size == .large ? .largeTitle : .title, design: .rounded, weight: .bold))
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .accessibilityLabel(score.map { "Leftover score \($0) of 100" } ?? "No perishables to buy")

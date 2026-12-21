@@ -22,6 +22,8 @@ enum DashboardSlot: Codable, Equatable {
 
 struct DashboardView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @ScaledMetric(relativeTo: .body) private var cardHeight = 148
     
     @Query private var allRecipes: [Recipe]
     @Query private var allMeals: [PlannedMeal]
@@ -41,7 +43,98 @@ struct DashboardView: View {
     @State private var selectedSlotIndex: Int?
     @State private var showingWidgetPicker = false
     
+    private var isCompact: Bool { sizeClass == .compact }
+
+    /// First run: a useful set instead of nine empty tiles.
+    private static let defaultLayout: [DashboardSlot] = {
+        let defaults: [DashboardWidget] = [.shopping, .useSoon, .leftoverScore, .highestRated, .mostCooked, .habits]
+        var slots = [DashboardSlot](repeating: .empty, count: 9)
+        for (i, widget) in defaults.enumerated() { slots[i] = .widget(type: widget, size: .small) }
+        return slots
+    }()
+
     var body: some View {
+        Group {
+            if isCompact { compactBody } else { regularBody }
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("Dashboard")
+        .navigationBarTitleDisplayMode(isCompact ? .inline : .automatic)
+        .sheet(isPresented: $showingWidgetPicker) {
+            WidgetSelectorSheet(showsSizePicker: !isCompact, hidden: isCompact ? placedWidgets : []) { selectedWidget, selectedSize in
+                if isCompact {
+                    addWidget(selectedWidget)
+                } else if let index = selectedSlotIndex {
+                    placeWidget(selectedWidget, size: selectedSize, at: index)
+                }
+            }
+        }
+        .onAppear(perform: loadLayout)
+        .alert("Dashboard Reset", isPresented: $showLayoutReset) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your saved dashboard layout could not be read, so it was reset.")
+        }
+        .alert("Layout Not Saved", isPresented: $layoutSaveFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your dashboard changes could not be saved.")
+        }
+    }
+
+    // MARK: - Compact: one column of full-width cards
+
+    private var placedWidgets: Set<DashboardWidget> {
+        Set(widgetLayout.compactMap { if case .widget(let type, _) = $0 { type } else { nil } })
+    }
+
+    private var compactBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                headerSection
+                TodayWidget(meals: allMeals, isLandscape: false, isCompact: true)
+
+                ForEach(Array(widgetLayout.enumerated()), id: \.offset) { index, slot in
+                    if case .widget(let type, _) = slot {
+                        renderWidget(type, size: .medium)
+                            .frame(height: cardHeight)
+                            .contextMenu {
+                                Button("Remove", systemImage: "minus.circle", role: .destructive) { removeWidget(at: index) }
+                            }
+                    }
+                }
+
+                if placedWidgets.count < DashboardWidget.allCases.count {
+                    Button {
+                        showingWidgetPicker = true
+                    } label: {
+                        Label("Add Widget", systemImage: "plus")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    private func addWidget(_ widget: DashboardWidget) {
+        guard let index = widgetLayout.firstIndex(of: .empty) ?? widgetLayout.firstIndex(of: .spanned) else { return }
+        placeWidget(widget, size: .small, at: index)
+    }
+
+    private func removeWidget(at index: Int) {
+        if case .widget(_, .medium) = widgetLayout[index], index < 8, widgetLayout[index + 1] == .spanned {
+            widgetLayout[index + 1] = .empty
+        }
+        widgetLayout[index] = .empty
+        saveLayout()
+    }
+
+    // MARK: - Regular: Today beside/above a 3x3 grid
+
+    private var regularBody: some View {
         GeometryReader { geo in
             let isLandscape = geo.size.width > geo.size.height
             let spacing: CGFloat = 16
@@ -81,26 +174,6 @@ struct DashboardView: View {
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("Dashboard")
-        .sheet(isPresented: $showingWidgetPicker) {
-            WidgetSelectorSheet { selectedWidget, selectedSize in
-                if let index = selectedSlotIndex {
-                    placeWidget(selectedWidget, size: selectedSize, at: index)
-                }
-            }
-        }
-        .onAppear(perform: loadLayout)
-        .alert("Dashboard Reset", isPresented: $showLayoutReset) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Your saved dashboard layout could not be read, so it was reset.")
-        }
-        .alert("Layout Not Saved", isPresented: $layoutSaveFailed) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Your dashboard changes could not be saved.")
-        }
     }
     
     // MARK: - Widget Slot Helper
@@ -117,6 +190,7 @@ struct DashboardView: View {
                         Image(systemName: "plus")
                             .font(.largeTitle)
                             .foregroundStyle(.tertiary)
+                            .accessibilityLabel("Add widget")
                     }
                     .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
             }
@@ -125,6 +199,11 @@ struct DashboardView: View {
         .onTapGesture {
             selectedSlotIndex = index
             showingWidgetPicker = true
+        }
+        .contextMenu {
+            if case .widget = slot {
+                Button("Remove", systemImage: "minus.circle", role: .destructive) { removeWidget(at: index) }
+            }
         }
     }
 
@@ -140,6 +219,8 @@ struct DashboardView: View {
             LeftoverScoreWidget(report: LeftoverReport.build(start: Date(), meals: allMeals, pantry: pantryItems,
                                                              recipes: allRecipes, preferences: preferences.first),
                                 size: size)
+        case .useSoon:
+            UseSoonWidget(items: PantryStock.useSoon(pantryItems), isPantryEmpty: pantryItems.isEmpty, size: size)
         }
     }
     
@@ -176,7 +257,10 @@ struct DashboardView: View {
     }
     
     private func loadLayout() {
-        guard !layoutData.isEmpty else { return }
+        guard !layoutData.isEmpty else {
+            widgetLayout = Self.defaultLayout
+            return
+        }
         if let decoded = try? JSONDecoder().decode([DashboardSlot].self, from: layoutData), decoded.count == widgetLayout.count {
             widgetLayout = decoded
         } else {
@@ -195,7 +279,8 @@ struct DashboardView: View {
                     .textCase(.uppercase)
                 
                 Text("Good \(greeting), Chef")
-                    .font(.largeTitle.weight(.bold))
+                    .font(isCompact ? .title.weight(.bold) : .largeTitle.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
             }
             Spacer()
         }
@@ -204,9 +289,9 @@ struct DashboardView: View {
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {
-        case 0..<12: return "Morning"
-        case 12..<17: return "Afternoon"
-        default: return "Evening"
+        case 0..<12: return "morning"
+        case 12..<17: return "afternoon"
+        default: return "evening"
         }
     }
 }

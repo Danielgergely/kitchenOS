@@ -9,6 +9,10 @@ import SwiftUI
 struct WidgetSelectorSheet: View {
     @Environment(\.dismiss) var dismiss
     
+    /// Compact width has one column of full-width cards, so there is no size to pick.
+    var showsSizePicker = true
+    /// Widgets already on the dashboard; compact width lists only the others.
+    var hidden: Set<DashboardWidget> = []
     var onSelect: (DashboardWidget, WidgetSize) -> Void
     
     @State private var selectedSize: WidgetSize = .small
@@ -16,7 +20,7 @@ struct WidgetSelectorSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                // Size Picker Section
+                if showsSizePicker {
                 Section {
                     Picker("Size", selection: $selectedSize) {
                         Text("Small (1x1)").tag(WidgetSize.small)
@@ -30,10 +34,16 @@ struct WidgetSelectorSheet: View {
                         Text("Medium widgets will span two columns. If placed at the edge, they will automatically default to small.")
                     }
                 }
+                }
                 
                 // Widget List Section
+                let available = DashboardWidget.allCases.filter { !hidden.contains($0) }
                 Section("Available Widgets") {
-                    ForEach(DashboardWidget.allCases) { widget in
+                    if available.isEmpty {
+                        Text("Every widget is already on your dashboard.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(available) { widget in
                         Button {
                             onSelect(widget, selectedSize)
                             dismiss()
@@ -44,7 +54,7 @@ struct WidgetSelectorSheet: View {
                                 Spacer()
                                 Image(systemName: "plus.circle.fill")
                                     .foregroundStyle(.tint)
-                                    .opacity(0.5)
+                                    .accessibilityHidden(true)
                             }
                         }
                     }
@@ -60,5 +70,6 @@ struct WidgetSelectorSheet: View {
                 }
             }
         }
+        .presentationDetents(showsSizePicker ? [.large] : [.medium, .large])
     }
 }
