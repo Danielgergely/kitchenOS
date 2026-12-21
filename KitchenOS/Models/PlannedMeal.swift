@@ -34,6 +34,9 @@ final class PlannedMeal {
     /// "Make extra for tomorrow": shopping and cooking count the meal twice.
     var makesExtra: Bool = false
 
+    @Relationship(deleteRule: .cascade, inverse: \MealVote.meal)
+    var votes: [MealVote]? = []
+
     var displayTitle: String {
         if let recipeTitle = recipe?.title { return recipeTitle }
         if let customTitle = title, !customTitle.isEmpty { return customTitle }

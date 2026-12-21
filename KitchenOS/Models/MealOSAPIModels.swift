@@ -174,6 +174,8 @@ nonisolated struct RecommendRequest: Encodable, Sendable {
     let upcomingMeals: [String]
     let pastMeals: [String]
     let recipes: [CatalogRecipe]
+    /// Household taste from 👍/👎 votes, without names. Omitted when empty.
+    var householdHints: [String]? = nil
 
     static let maxRecipes = 500
 }

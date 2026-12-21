@@ -19,6 +19,7 @@ enum RuleBasedRecommender {
         upcomingMeals: [PlannedMeal],
         pastMeals: [PlannedMeal],
         availableRecipes: [Recipe],
+        household: HouseholdTaste = .empty,
         count: Int = 3
     ) -> [LibraryRecommendationResult] {
         let maxTime = context.timeOverride ?? preferences.maxPrepTimeMinutes ?? 60
@@ -45,7 +46,7 @@ enum RuleBasedRecommender {
                 score += 3 * Double(hits.count)
                 reasons.append("Has \(hits.joined(separator: " and ")), as you asked")
             }
-            let taste = preference(recipe, preferences: preferences, recentTitles: recent)
+            let taste = preference(recipe, preferences: preferences, recentTitles: recent, household: household)
             score += taste.score
             reasons += taste.reasons
             if vibe.contains(where: { text.contains($0) }) {
@@ -66,11 +67,16 @@ enum RuleBasedRecommender {
     }
 
     /// Taste signals without randomness: favourite style +2, favourite ingredient +1,
-    /// rating/5, cooked recently −3. Also ranks leftover suggestions.
+    /// rating/5, cooked recently −3, household votes ×`householdWeight`. Also ranks leftover suggestions.
     static func preference(_ recipe: Recipe, preferences: UserPreferences?,
-                           recentTitles: Set<String>) -> (score: Double, reasons: [String]) {
+                           recentTitles: Set<String>, household: HouseholdTaste = .empty) -> (score: Double, reasons: [String]) {
         var score = 0.0
         var reasons: [String] = []
+        if !household.isEmpty {
+            let taste = HouseholdStore.tasteRecipe(recipe)
+            score += householdWeight * household.score(taste)
+            reasons += household.reasons(for: taste)
+        }
         if let preferences {
             let text = searchableText(of: recipe)
             let tagNames: [String] = (recipe.tags ?? []).map { $0.name }
@@ -91,6 +97,8 @@ enum RuleBasedRecommender {
         }
         return (score, reasons)
     }
+
+    static let householdWeight = 1.5
 
     private static func terms(in text: String, separators: String) -> [String] {
         text.lowercased()

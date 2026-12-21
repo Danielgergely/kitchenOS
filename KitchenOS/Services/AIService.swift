@@ -410,7 +410,7 @@ class AIService {
         ]
     }
     
-    func recommendFromLibrary(context: RecommendationContext, preferences: UserPreferences, upcomingMeals: [PlannedMeal], pastMeals: [PlannedMeal], availableRecipes allRecipes: [Recipe]) async throws -> [LibraryRecommendationResult] {
+    func recommendFromLibrary(context: RecommendationContext, preferences: UserPreferences, upcomingMeals: [PlannedMeal], pastMeals: [PlannedMeal], availableRecipes allRecipes: [Recipe], household: HouseholdTaste = .empty) async throws -> [LibraryRecommendationResult] {
         cloudNotice = nil
         // The model never sees recipes the user can't eat, and its picks are re-checked below.
         let availableRecipes = DietaryFilter.safeRecipes(allRecipes, preferences: preferences)
@@ -444,6 +444,9 @@ class AIService {
         // Determine the max time: Use the context override, or fallback to preferences, or default to 60.
         let maxTime = context.timeOverride ?? preferences.maxPrepTimeMinutes ?? 60
         
+        let householdHints = household.promptHints(
+            titles: Dictionary(availableRecipes.map { (TasteRecipe.key(id: $0.id, title: $0.title), $0.title) },
+                               uniquingKeysWith: { first, _ in first }))
         let catalogString = availableRecipes.map { r in
             let totalTime = r.prepTime.totalMinutes
             return "[\(r.id.uuidString)] \(r.title) (\(r.type.rawValue), \(totalTime)m): \(r.summary)"
@@ -473,6 +476,7 @@ class AIService {
             CONTEXT:
             - UPCOMING MEALS (DO NOT RECOMMEND): \(upcomingTitles.isEmpty ? "None" : upcomingTitles)
             - RECENTLY EATEN: \(pastTitles.isEmpty ? "No history" : pastTitles)
+            \(householdHints.map { "- \($0)" }.joined(separator: "\n"))
             
             CRITICAL INSTRUCTION: Analyze the "RECENTLY EATEN" list. Do not recommend a meal they just had a few days ago unless the "Must Include" specifically overrides it. Aim to provide variety while respecting their taste profile.
             
@@ -494,7 +498,8 @@ class AIService {
                 preferences: preferences,
                 upcomingMeals: upcomingMeals,
                 pastMeals: pastMeals,
-                availableRecipes: availableRecipes
+                availableRecipes: availableRecipes,
+                household: household
             )
         }
         let schema = recommendationSchema(recipeIds: availableRecipes.map { $0.id.uuidString })
@@ -528,7 +533,8 @@ class AIService {
                 recipes: availableRecipes.prefix(RecommendRequest.maxRecipes).map {
                     .init(id: $0.id.uuidString, title: $0.title, type: $0.type.rawValue,
                           totalMinutes: $0.prepTime.totalMinutes, summary: $0.summary)
-                }
+                },
+                householdHints: householdHints.isEmpty ? nil : householdHints
             ))
         }
 

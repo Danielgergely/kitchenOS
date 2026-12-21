@@ -7,7 +7,7 @@ import SwiftData
 
 typealias CurrentSchema = SchemaV2
 
-// V2 (pantry): adds PantryItem, PlannedMeal.cookedAt/makesExtra, Recipe.servings and ShoppingItem pantry fields.
+// V2 (pantry, household): adds PantryItem, HouseholdMember, MealVote, PlannedMeal.cookedAt/makesExtra/votes, Recipe.servings and ShoppingItem pantry fields.
 // Before changing any @Model again, freeze the V2 classes here like V1 below.
 enum SchemaV2: VersionedSchema {
     static var versionIdentifier: Schema.Version { Schema.Version(2, 0, 0) }
@@ -23,6 +23,8 @@ enum SchemaV2: VersionedSchema {
             Day.self,
             UserPreferences.self,
             PantryItem.self,
+            HouseholdMember.self,
+            MealVote.self,
         ]
     }
 }

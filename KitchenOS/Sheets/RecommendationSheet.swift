@@ -13,6 +13,7 @@ struct RecommendationSheet: View {
     @Query(filter: #Predicate<UserPreferences> { $0.id == "currentUser" }) private var prefQuery: [UserPreferences]
     @Query private var allRecipes: [Recipe]
     @Query private var allPlannedMeals: [PlannedMeal]
+    @Query private var members: [HouseholdMember]
 
     var prefilledDate: Date? = nil
     var prefilledMealType: MealType? = nil
@@ -207,7 +208,8 @@ struct RecommendationSheet: View {
                     preferences: currentPrefs,
                     upcomingMeals: upcomingMeals,
                     pastMeals: pastMeals,
-                    availableRecipes: allRecipes
+                    availableRecipes: allRecipes,
+                    household: HouseholdStore.taste(members: members, meals: allPlannedMeals)
                 )
                 
                 await MainActor.run {

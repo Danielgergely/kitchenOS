@@ -91,6 +91,7 @@ struct ContentView: View {
         .task {
             // Give the app a moment to render before doing heavy lifting
             try? await Task.sleep(for: .seconds(2))
+            if HouseholdStore.ensureMe(in: modelContext) { try? modelContext.save() }
             RecordDeduplicator.run(in: modelContext)
             ProfilingEngine.updateLearnedPreferences(context: modelContext)
             PantryService.shared.rescheduleExpiryReminders(in: modelContext)

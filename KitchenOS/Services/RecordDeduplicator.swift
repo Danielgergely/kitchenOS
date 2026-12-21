@@ -130,6 +130,8 @@ enum RecordDeduplicator {
                     }) {
                         carryOver(from: meal, to: kept)
                         if survivorIsFixed {
+                            for vote in meal.votes ?? [] { vote.meal = kept }
+                            meal.votes = []
                             context.delete(meal)
                             changed = true
                             continue

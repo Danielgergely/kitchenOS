@@ -47,5 +47,7 @@ struct SchemaUpgradeTests {
         let meal = try #require(try context.fetch(FetchDescriptor<PlannedMeal>()).first)
         #expect(meal.guestCount == 3 && !meal.makesExtra && meal.cookedAt == nil)
         #expect(meal.recipe?.title == "Old Soup")
+        #expect((meal.votes ?? []).isEmpty)
+        #expect(try context.fetchCount(FetchDescriptor<HouseholdMember>()) == 0)
     }
 }

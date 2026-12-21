@@ -102,7 +102,8 @@ struct LeftoverReport {
 
     /// `meals` are all planned meals; only home-cooked, uncooked recipe meals in the window count.
     static func build(start: Date, days: Int = 7, meals: [PlannedMeal], pantry: [PantryItem], recipes: [Recipe],
-                      preferences: UserPreferences?, now: Date = Date(), calendar: Calendar = .current) -> LeftoverReport {
+                      preferences: UserPreferences?, household: HouseholdTaste = .empty,
+                      now: Date = Date(), calendar: Calendar = .current) -> LeftoverReport {
         let from = calendar.startOfDay(for: start)
         let to = calendar.date(byAdding: .day, value: days, to: from) ?? from
         let inWindow = meals.filter { meal in
@@ -148,7 +149,8 @@ struct LeftoverReport {
                 LeftoverSuggester.Candidate(
                     id: recipe.id, title: recipe.title,
                     uses: (recipe.ingredients ?? []).map { .init(name: $0.name, amount: $0.amount, unit: $0.unit) },
-                    preference: RuleBasedRecommender.preference(recipe, preferences: preferences, recentTitles: recent).score)
+                    preference: RuleBasedRecommender.preference(recipe, preferences: preferences, recentTitles: recent,
+                                                                household: household).score)
             }
         let suggestions = LeftoverSuggester.suggest(for: result.leftovers, candidates: candidates,
                                                     freeSlots: freeSlots, calendar: calendar)

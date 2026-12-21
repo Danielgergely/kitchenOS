@@ -19,6 +19,7 @@ struct LeftoversPanel: View {
     @Query private var pantry: [PantryItem]
     @Query private var recipes: [Recipe]
     @Query private var preferences: [UserPreferences]
+    @Query private var members: [HouseholdMember]
 
     @AppStorage("weekPlan.leftoversExpanded") private var isExpanded = true
     @State private var packSizeKey: PackSizeTarget?
@@ -66,7 +67,8 @@ struct LeftoversPanel: View {
     private func makeReport() -> LeftoverReport {
         _ = packSizeVersion
         return LeftoverReport.build(start: start, meals: meals, pantry: pantry, recipes: recipes,
-                                    preferences: preferences.first)
+                                    preferences: preferences.first,
+                                    household: HouseholdStore.taste(members: members, meals: meals))
     }
 
     private func header(_ report: LeftoverReport) -> some View {
