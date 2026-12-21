@@ -17,3 +17,4 @@ xcuserdata/
 Secrets.xconfig
 *.xcconfig
 secret
+.claude/worktrees/
