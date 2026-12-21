@@ -98,7 +98,7 @@ struct SettingsView: View {
                 }
                 .navigationDestination(isPresented: $showsHousehold) { HouseholdSettingsView() }
                 #if DEBUG
-                .onAppear { if SampleData.screen == "household" { showsHousehold = true } }
+                .onAppear { if ["household", "memberEditor"].contains(SampleData.screen ?? "") { showsHousehold = true } }
                 #endif
 
                 aiEngineSection

@@ -87,7 +87,12 @@ struct HouseholdSettingsView: View {
         }
         .navigationTitle("Household")
         .toolbar { EditButton() }
-        .onAppear { HouseholdStore.ensureMe(in: modelContext) }
+        .onAppear {
+            HouseholdStore.ensureMe(in: modelContext)
+            #if DEBUG
+            if SampleData.screen == "memberEditor" { editing = members.first { $0.name == "Mia" } }
+            #endif
+        }
         .sheet(item: $editing) { member in
             MemberEditorSheet(member: member)
         }

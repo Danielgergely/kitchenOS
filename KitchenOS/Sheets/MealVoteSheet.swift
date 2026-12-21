@@ -202,6 +202,7 @@ struct SharedMealVoteSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query private var allMembers: [HouseholdMember]
+    @State private var nameDraft = ""
 
     private var entry: SharedMealEntry? { sharedPlan.meals.first { $0.id == entryID } }
     private var me: HouseholdMember? { HouseholdStore.roster(allMembers).first(where: \.isMe) }
@@ -217,13 +218,14 @@ struct SharedMealVoteSheet: View {
         NavigationStack {
             List {
                 Section {
-                    if let me, !hasName {
-                        TextField("Your name", text: Binding(get: { me.name == "Me" ? "" : me.name },
-                                                             set: { me.name = $0 }))
+                    if !hasName {
+                        TextField("Your name", text: $nameDraft)
                             .textContentType(.givenName)
                     }
                     VoteRow(name: hasName ? (me?.name ?? "Me") : "You", value: mine) { value in
-                        let name = hasName ? (me?.name ?? "") : "Someone"
+                        let draft = nameDraft.trimmingCharacters(in: .whitespaces)
+                        if !hasName, !draft.isEmpty { me?.name = draft }
+                        let name = hasName || !draft.isEmpty ? (me?.name ?? draft) : "Someone"
                         Task { await sharedPlan.vote(value, on: entryID, name: name, isOwner: isOwner) }
                     } badge: {
                         if let me { MemberBadge(member: me) }

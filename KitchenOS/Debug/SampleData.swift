@@ -87,7 +87,7 @@ enum SampleData {
         [me, mia, leo].forEach(context.insert)
         let votes: [(Int, [(HouseholdMember, Int)])] = [
             (-9, [(mia, 1), (me, 1)]), (-6, [(mia, 1), (leo, -1)]), (-4, [(mia, -1), (me, 1), (leo, 1)]),
-            (-3, [(mia, -1), (leo, 1), (me, 1)]), (-2, [(leo, 1), (me, -1)]), (-1, [(mia, -1), (leo, 1), (me, 1)]),
+            (-3, [(mia, -1), (leo, 1), (me, 1)]), (-1, [(mia, -1), (leo, 1), (me, 1)]),
         ]
         let days = (try? context.fetch(FetchDescriptor<Day>())) ?? []
         for (offset, entries) in votes {

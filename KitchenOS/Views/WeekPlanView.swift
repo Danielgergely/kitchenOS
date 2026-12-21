@@ -262,7 +262,7 @@ struct WeekPlanView: View {
             if SampleData.screen == "vote", let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today) {
                 mealForVote = plan(for: yesterday)?.meal(for: .dinner)
             }
-            if SampleData.screen == "pastDay" { dayOffset = -1 }
+            if SampleData.screen == "pastDay" { dayOffset = -2 }
             #endif
             Task {
                 await coordinator.refreshExistingShare()

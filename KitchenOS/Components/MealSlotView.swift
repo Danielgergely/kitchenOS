@@ -135,7 +135,27 @@ struct MealSlotView: View {
                                 .padding(.bottom, 2)
                             }
 
-                            VoteChips(meal: meal, members: members, onImage: hasImage(meal))
+                            if let onVote {
+                                if HouseholdStore.resolvedVotes(meal).isEmpty {
+                                    if MealTiming.hasHappened(meal.type, on: meal.day?.date ?? .distantFuture) {
+                                        Button(action: onVote) {
+                                            Label("Rate", systemImage: "hand.thumbsup")
+                                                .font(.caption2.weight(.semibold))
+                                                .padding(.horizontal, 8)
+                                                .padding(.vertical, 4)
+                                                .background(Capsule().fill(hasImage(meal) ? Color.black.opacity(0.35) : Color.green.opacity(0.14)))
+                                                .foregroundStyle(hasImage(meal) ? Color.white : Color.green)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("How was it? Rate \(meal.displayTitle)")
+                                    }
+                                } else {
+                                    Button(action: onVote) {
+                                        VoteChips(meal: meal, members: members, onImage: hasImage(meal))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
                             
                             HStack(spacing: 4) {
                                 if meal.cookingType == .eatingOut {
