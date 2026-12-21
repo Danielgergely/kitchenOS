@@ -137,6 +137,11 @@ enum RecordDeduplicator {
                             continue
                         }
                         carryOver(from: kept, to: meal)
+                        // Only one twin is shown; its votes must live on that one (VoteResolver keeps the latest per member).
+                        let visible = mealSignature(meal) < mealSignature(kept) ? meal : kept
+                        let hidden = visible === meal ? kept : meal
+                        for vote in hidden.votes ?? [] { vote.meal = visible }
+                        hidden.votes = []
                     }
                     // Different meals in the same slot stay; `Day.meal(for:)` shows the same one everywhere.
                     meal.day = survivor

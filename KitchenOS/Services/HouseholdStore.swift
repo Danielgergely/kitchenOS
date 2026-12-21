@@ -85,6 +85,8 @@ enum HouseholdStore {
 
     static func events(from meals: [PlannedMeal]) -> [TasteEvent] {
         meals.flatMap { meal -> [TasteEvent] in
+            // Twins in one slot: only the one the UI shows counts.
+            if let day = meal.day, let shown = day.meal(for: meal.type), shown !== meal { return [] }
             guard let votes = meal.votes, !votes.isEmpty else { return [] }
             let date = meal.day?.date ?? votes.map(\.createdAt).max() ?? Date()
             let recipe = tasteRecipe(for: meal, recipeID: votes.compactMap(\.recipeID).first)

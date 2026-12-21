@@ -100,6 +100,30 @@ struct RecordDeduplicatorTests {
         #expect(!RecordDeduplicator.run(in: context))
     }
 
+    @Test func votesOnAHiddenTwinMoveToTheVisibleOne() throws {
+        let start = Calendar.current.startOfDay(for: Date())
+        let a = day(start, meals: [(.dinner, "Soup")])
+        let b = day(start, meals: [(.dinner, "Soup")])
+        b.plannedMeals?.first?.ratingGiven = 5
+        let member = UUID()
+        for d in [a, b] {
+            let meal = try #require(d.plannedMeals?.first)
+            let vote = MealVote(memberID: member, value: d === a ? 1 : -1, recipeID: nil, meal: meal)
+            context.insert(vote)
+            meal.votes = [vote]
+        }
+        try context.save()
+
+        #expect(RecordDeduplicator.run(in: context))
+        let meals = try context.fetch(FetchDescriptor<PlannedMeal>())
+        #expect(meals.count == 2)
+        let shown = try #require(meals.first?.day?.meal(for: .dinner))
+        let hidden = try #require(meals.first { $0 !== shown })
+        #expect((hidden.votes ?? []).isEmpty)
+        #expect((shown.votes ?? []).count == 2)
+        #expect(HouseholdStore.events(from: meals).count == 1)
+    }
+
     @Test func sameMealOnBothCopiesIsKeptOnceWithItsRating() throws {
         let survivor = day(morning, meals: [(.dinner, "Soup")])
         let loser = day(evening, meals: [(.dinner, "Soup")])
