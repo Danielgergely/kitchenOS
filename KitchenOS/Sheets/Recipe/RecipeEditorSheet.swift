@@ -52,6 +52,7 @@ struct RecipeEditorSheet: View {
     
     // delete stuff
     @State private var showingDeleteConfirmation = false
+    @State private var deleteError: String?
     var onDelete: (() -> Void)? = nil
     
     var body: some View {
@@ -318,6 +319,14 @@ struct RecipeEditorSheet: View {
             } message: {
                 Text(scanError ?? "")
             }
+            .alert("Could not delete", isPresented: Binding(
+                get: { deleteError != nil },
+                set: { if !$0 { deleteError = nil } }
+            )) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(deleteError ?? "")
+            }
             .alert("Delete recipe?", isPresented: $showingDeleteConfirmation) {
                 Button("Delete", role: .destructive) {
                     deleteRecipe()
@@ -484,10 +493,15 @@ struct RecipeEditorSheet: View {
     }
     
     func deleteRecipe() {
-        if let recipe = recipeToEdit {
-            modelContext.delete(recipe)
-            onDelete?()
+        guard let recipe = recipeToEdit else { return dismiss() }
+        RecipeDeletion.delete(recipe, in: modelContext)
+        do {
+            try RecipeDeletion.save(modelContext)
+        } catch {
+            deleteError = error.localizedDescription
+            return
         }
+        onDelete?()
         dismiss()
     }
 }

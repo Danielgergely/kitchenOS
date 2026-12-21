@@ -26,6 +26,7 @@ struct RecipeBookEditorSheet: View {
     
     // delete stuff
     @State private var showingDeleteConfirmation = false
+    @State private var deleteError: String?
     var onDelete: (() -> Void)? = nil
     
     // publish stuff
@@ -164,6 +165,14 @@ struct RecipeBookEditorSheet: View {
                 }
                 Button("Cancel", role: .cancel) { }
             }
+            .alert("Could not delete", isPresented: Binding(
+                get: { deleteError != nil },
+                set: { if !$0 { deleteError = nil } }
+            )) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(deleteError ?? "")
+            }
             .alert("Delete Cookbook?", isPresented: $showingDeleteConfirmation) {
                 Button("Delete", role: .destructive) {
                     deleteBook()
@@ -212,18 +221,16 @@ struct RecipeBookEditorSheet: View {
     }
     
     func deleteBook() {
-        if let book = bookToEdit {
-            dismiss()
-            
-            onDelete?()
-            
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                modelContext.delete(book)
-                try? modelContext.save()
-            }
-        } else {
-            dismiss()
+        guard let book = bookToEdit else { return dismiss() }
+        RecipeDeletion.delete(book, in: modelContext)
+        do {
+            try RecipeDeletion.save(modelContext)
+        } catch {
+            deleteError = error.localizedDescription
+            return
         }
+        onDelete?()
+        dismiss()
     }
     
     func publishToStore(book: RecipeBook) {

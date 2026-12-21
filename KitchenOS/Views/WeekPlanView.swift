@@ -383,6 +383,7 @@ struct DayColumn: View {
     let getPlan: (Date) -> Day?
 
     @State private var expandedSlots: Set<MealType> = []
+    @State private var mealPendingDelete: PlannedMeal?
 
     let onRecipeTapped: (Recipe) -> Void
     let onNotesTapped: (PlannedMeal) -> Void
@@ -422,6 +423,23 @@ struct DayColumn: View {
         .padding(4)
         .background(Color(uiColor: .systemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 12))
+        .confirmationDialog(
+            "Remove \(mealPendingDelete?.displayTitle ?? "meal") from the plan?",
+            isPresented: Binding(
+                get: { mealPendingDelete != nil },
+                set: { if !$0 { mealPendingDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Remove", role: .destructive) {
+                guard let meal = mealPendingDelete else { return }
+                let type = meal.type
+                withAnimation(.spring()) {
+                    modelContext.delete(meal)
+                    expandedSlots.remove(type)
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -455,12 +473,7 @@ struct DayColumn: View {
                     }
                 },
                 onDelete: {
-                    if let mealToDelete = plannedMeal {
-                        withAnimation(.spring()) {
-                            modelContext.delete(mealToDelete)
-                            if isCollapsible { expandedSlots.remove(type) }
-                        }
-                    }
+                    mealPendingDelete = plannedMeal
                 },
                 onNotes: {
                     if let mealToNote = plannedMeal {
