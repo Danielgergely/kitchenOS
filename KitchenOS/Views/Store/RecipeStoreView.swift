@@ -22,6 +22,8 @@ struct RecipeStoreView: View {
     @State private var pendingImport: TransferBackup? = nil
     @State private var showingOverwriteAlert = false
     @State private var collidingBookName = ""
+    @State private var pendingStoreBookId: UUID? = nil
+    @State private var downloadError: String?
     
     let gridColumns = [GridItem(.adaptive(minimum: 240, maximum: 300), spacing: 20)]
     
@@ -73,14 +75,18 @@ struct RecipeStoreView: View {
             .alert("Book Already Exists", isPresented: $showingOverwriteAlert) {
                 Button("Overwrite", role: .destructive) {
                     if let backup = pendingImport {
-                        try? DataExchangeService.executeImport(backup: backup, context: modelContext, overwrite: true)
-                        triggerSuccessAnimation(for: collidingBookName)
+                        importAndLink(backup, storeBookId: pendingStoreBookId, title: collidingBookName, overwrite: true)
                         pendingImport = nil
                     }
                 }
                 Button("Cancel", role: .cancel) { pendingImport = nil }
             } message: {
                 Text("You already have '\(collidingBookName)' in your library. Do you want to overwrite it and replace all its recipes?")
+            }
+            .alert("Download Failed", isPresented: Binding(get: { downloadError != nil }, set: { if !$0 { downloadError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(downloadError ?? "")
             }
         }
     }
@@ -160,31 +166,39 @@ struct RecipeStoreView: View {
                         if alreadyOwned || titleCollision {
                             self.collidingBookName = incomingBook.title
                             self.pendingImport = backup
+                            self.pendingStoreBookId = book.id
                             self.showingOverwriteAlert = true
                         } else {
-                            // Import the data
-                            try? DataExchangeService.executeImport(backup: backup, context: modelContext, overwrite: false)
-                            
-                            // Find the newly imported book and permanently link it!
-                            let fetchDescriptor = FetchDescriptor<RecipeBook>(predicate: #Predicate { $0.title == incomingBook.title })
-                            if let newlyImportedBook = try? modelContext.fetch(fetchDescriptor).first {
-                                newlyImportedBook.storefrontId = book.id
-                                try? modelContext.save()
-                            }
-                            
-                            triggerSuccessAnimation(for: book.title)
+                            importAndLink(backup, storeBookId: book.id, title: book.title, overwrite: false)
                         }
                     }
                 }
             } catch {
                 await MainActor.run {
-                    print("❌ Download failed: \(error.localizedDescription)")
+                    downloadError = error.localizedDescription
                     downloadingBookId = nil
                 }
             }
         }
     }
     
+    /// Imports the backup, then links the imported book to its storefront id (found by the book's own id, not its title).
+    private func importAndLink(_ backup: TransferBackup, storeBookId: UUID?, title: String, overwrite: Bool) {
+        do {
+            try DataExchangeService.executeImport(backup: backup, context: modelContext, overwrite: overwrite)
+            if let storeBookId, let bookId = backup.books.first?.id {
+                let descriptor = FetchDescriptor<RecipeBook>(predicate: #Predicate { $0.id == bookId })
+                if let imported = try modelContext.fetch(descriptor).first {
+                    imported.storefrontId = storeBookId
+                    try modelContext.save()
+                }
+            }
+            triggerSuccessAnimation(for: title)
+        } catch {
+            downloadError = error.localizedDescription
+        }
+    }
+
     private func isBookOwned(storeBookId: UUID) -> Bool {
         return existingBooks.contains(where: { $0.storefrontId == storeBookId })
     }
