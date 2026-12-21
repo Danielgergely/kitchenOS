@@ -169,6 +169,14 @@ describe("POST /v1/recommend", () => {
     expect(prompt).toContain(`- ${hint}`);
     expect((await handle(req("/v1/recommend", { ...body, householdHints: "x" }, DEV), testEnv(), { fetch: gemini([]) })).status).toBe(400);
   });
+  it("truncates overlong household hints instead of rejecting", async () => {
+    const f = gemini([{ recipeId: "A", reason: "warm" }]);
+    const r = await handle(req("/v1/recommend", { ...body, householdHints: ["x".repeat(900)] }, DEV), testEnv(), { fetch: f });
+    expect(r.status).toBe(200);
+    const prompt = JSON.parse((f as any).mock.calls[0][1].body).contents[0].parts[0].text;
+    expect(prompt).toContain(`- ${"x".repeat(400)}`);
+    expect(prompt).not.toContain("x".repeat(401));
+  });
   it("requires recipes", async () => {
     expect((await handle(req("/v1/recommend", { ...body, recipes: [] }, DEV), testEnv(), { fetch: gemini([]) })).status).toBe(400);
   });

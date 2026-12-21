@@ -167,6 +167,26 @@ nonisolated struct HouseholdTaste: Sendable {
         return reasons
     }
 
+    /// The Worker truncates hints at 400 characters; stay under it by dropping titles, not cutting mid-list.
+    static let maxHintLength = 380
+
+    static func hint(_ prefix: String, titles: [String]) -> String? {
+        var text = prefix
+        var count = 0
+        for title in titles {
+            var title = title
+            let separator = count == 0 ? "" : ", "
+            let room = maxHintLength - text.count - separator.count
+            if title.count > room {
+                guard count == 0, room > 1 else { break }
+                title = String(title.prefix(room - 1)) + "…"
+            }
+            text += separator + title
+            count += 1
+        }
+        return count == 0 ? nil : text
+    }
+
     /// Tastes for the AI prompt, without names.
     func promptHints(titles: [String: String], limit: Int = 6) -> [String] {
         var totals: [String: Double] = [:]
@@ -174,12 +194,14 @@ nonisolated struct HouseholdTaste: Sendable {
         let liked = totals.filter { $0.value > 0.3 }.sorted { $0.value > $1.value }.compactMap { titles[$0.key] }.prefix(limit)
         let disliked = totals.filter { $0.value < -0.3 }.sorted { $0.value < $1.value }.compactMap { titles[$0.key] }.prefix(limit)
         var hints: [String] = []
-        if !liked.isEmpty { hints.append("The household liked: \(liked.joined(separator: ", "))") }
-        if !disliked.isEmpty { hints.append("The household disliked: \(disliked.joined(separator: ", "))") }
+        if let hint = Self.hint("The household liked: ", titles: Array(liked)) { hints.append(hint) }
+        if let hint = Self.hint("The household disliked: ", titles: Array(disliked)) { hints.append(hint) }
         if let fairnessMemberID, let profile = profiles[fairnessMemberID] {
             let theirs = profile.recipes.filter { $0.value > 0.3 }.sorted { $0.value > $1.value }.compactMap { titles[$0.key] }.prefix(3)
             if !theirs.isEmpty {
-                hints.append("One person hasn't had a favourite lately; prefer dishes like: \(theirs.joined(separator: ", "))")
+                if let hint = Self.hint("One person hasn't had a favourite lately; prefer dishes like: ", titles: Array(theirs)) {
+                    hints.append(hint)
+                }
             }
         }
         return hints

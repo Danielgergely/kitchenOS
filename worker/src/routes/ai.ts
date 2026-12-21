@@ -111,7 +111,7 @@ export function parseRecommendInput(b: any): RecommendInput {
     },
     upcomingMeals: strArray(b.upcomingMeals, "upcomingMeals", 100, 200),
     pastMeals: strArray(b.pastMeals, "pastMeals", 200, 200),
-    householdHints: strArray(b.householdHints, "householdHints", 12, 400),
+    householdHints: strArray(b.householdHints, "householdHints", 12, 4000).map((h) => h.slice(0, 400)),
     recipes: b.recipes.map((r: any, i: number) => {
       if (!r || typeof r !== "object") throw new HttpError(400, "invalid_request", `recipes[${i}] must be an object`);
       return {

@@ -159,6 +159,23 @@ struct HouseholdTasteTests {
         #expect(!hints.joined().contains("Mia") && !hints.joined().contains("Tom"))
     }
 
+    @Test func hintsStayUnderTheWorkerLimit() {
+        let long = String(repeating: "Pasta ", count: 100)
+        var titles: [String: String] = [:]
+        var events: [TasteEvent] = []
+        for i in 0..<6 {
+            titles["k\(i)"] = "Dish \(i) " + String(repeating: "x", count: 100)
+            events.append(TasteEvent(memberID: mia, value: 1, date: daysAgo(1), recipe: r("k\(i)")))
+        }
+        let taste = HouseholdTaste(members: members, events: events, now: now, calendar: calendar)
+        let hints = taste.promptHints(titles: titles)
+        #expect(!hints.isEmpty)
+        #expect(hints.allSatisfy { $0.count <= 380 })
+        #expect(HouseholdTaste.hint("Liked: ", titles: [long])?.hasSuffix("…") == true)
+        #expect(HouseholdTaste.hint("Liked: ", titles: [long])!.count <= 380)
+        #expect(HouseholdTaste.hint("Liked: ", titles: ["A", "B"]) == "Liked: A, B")
+    }
+
     @Test func fairnessHintPicksTheirMostLikedRecipe() {
         let taste = HouseholdTaste(members: members, events: [
             TasteEvent(memberID: mia, value: 1, date: daysAgo(5), recipe: r("pasta")),
