@@ -315,7 +315,10 @@ struct WeekPlanView: View {
             return
         }
         // No local copy — show a transient, read-only recipe built from the snapshot.
-        recipeToNavigate = transfer.makeRecipe()
+        // Shared snapshots carry no photo, only the meal's thumbnail.
+        let recipe = transfer.makeRecipe()
+        if recipe.image == nil { recipe.image = entry.imageData }
+        recipeToNavigate = recipe
     }
 
     var headerDate: Date {

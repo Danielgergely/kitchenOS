@@ -137,10 +137,14 @@ struct SharingSheet: View {
             } label: {
                 Label("Invite Someone", systemImage: "square.and.arrow.up")
             }
-            Button {
-                showManageAccessSheet = true
-            } label: {
-                Label("Manage Access", systemImage: "person.2.badge.gearshape")
+            // Hidden for link shares: the system UI could convert them and drop
+            // link joiners without the warning shown by Make Invite-Only.
+            if !coordinator.isLinkPublic {
+                Button {
+                    showManageAccessSheet = true
+                } label: {
+                    Label("Manage Access", systemImage: "person.2.badge.gearshape")
+                }
             }
             Button(role: .destructive) {
                 showStopSharingAlert = true

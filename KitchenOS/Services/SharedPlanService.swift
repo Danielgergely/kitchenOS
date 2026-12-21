@@ -186,16 +186,25 @@ final class SharedPlanService {
             let database = isOwner ? ck.privateCloudDatabase : ck.sharedCloudDatabase
             let recordID = CKRecord.ID(recordName: id, zoneID: zoneID)
 
+            let cachedEntry = cache.entries[id]
             let base: CKRecord
-            if let cached = cache.entries[id]?.recordFromSystemFields() {
-                base = cached
+            var savedFullRecord: Bool
+            if let partial = cachedEntry?.recordFromSystemFields() {
+                base = partial
+                savedFullRecord = false
             } else {
                 base = try await database.record(for: recordID)
+                savedFullRecord = true
             }
             let saved = try await SharedMealEdit.saveResolvingConflicts(base, edit: edit) { record in
-                try await self.save(record, in: database, policy: .ifServerRecordUnchanged)
+                if record !== base { savedFullRecord = true }  // conflict: retried on the full server record
+                return try await self.save(record, in: database, policy: .ifServerRecordUnchanged)
             }
-            store(SharedMealEntry(record: saved))
+            if !savedFullRecord, let cachedEntry {
+                store(cachedEntry.applying(edit, saved: saved))
+            } else {
+                store(SharedMealEntry(record: saved))
+            }
         } catch {
             if (error as? CKError)?.code == .unknownItem {
                 remove(id: id)

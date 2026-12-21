@@ -52,6 +52,23 @@ struct SharedMealEntry: Identifiable, Codable, Equatable {
         systemFields = Self.archiveSystemFields(of: record)
     }
 
+    /// The entry after `edit` was saved as `saved`. A save returns only the fields that
+    /// were sent, so unedited fields come from this (cached) entry.
+    func applying(_ edit: SharedMealEdit, saved: CKRecord) -> SharedMealEntry {
+        var entry = self
+        if edit.date != nil, let date = saved[SharedMealKey.date] as? Date { entry.date = date }
+        if let mealType = edit.mealType { entry.mealType = mealType }
+        if let notes = edit.notes { entry.notes = notes }
+        if let guests = edit.guestCount { entry.guestCount = guests > 0 ? guests : nil }
+        if edit.recipe != nil {
+            entry.recipeTitle = saved[SharedMealKey.title] as? String
+            entry.sharedRecipeData = saved[SharedMealKey.recipeData] as? Data
+            entry.imageData = saved[SharedMealKey.thumbnail] as? Data
+        }
+        entry.systemFields = Self.archiveSystemFields(of: saved)
+        return entry
+    }
+
     static func archiveSystemFields(of record: CKRecord) -> Data {
         let coder = NSKeyedArchiver(requiringSecureCoding: true)
         record.encodeSystemFields(with: coder)

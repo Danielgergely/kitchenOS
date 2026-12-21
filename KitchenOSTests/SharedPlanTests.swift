@@ -89,6 +89,33 @@ struct SharedPlanModelTests {
         #expect(restored.recordID.zoneID == zone)
     }
 
+    @Test func editAfterPartialSaveKeepsUneditedFields() throws {
+        let rec = record(notes: "old")
+        rec[SharedMealKey.guestCount] = 2 as CKRecordValue
+        let entry = try #require(SharedMealEntry(record: rec))
+
+        // What a non-conflicting save returns: system fields plus only the sent fields.
+        let partial = try #require(entry.recordFromSystemFields())
+        let edit = SharedMealEdit(notes: "new", guestCount: 0)
+        edit.apply(to: partial)
+        #expect(SharedMealEntry(record: partial) == nil)
+
+        let updated = entry.applying(edit, saved: partial)
+        #expect(updated.notes == "new")
+        #expect(updated.guestCount == nil)
+        #expect(updated.recipeTitle == "Soup")
+        #expect(updated.mealType == .lunch)
+        #expect(updated.date == entry.date)
+
+        let renamed = entry.applying(SharedMealEdit(recipe: .init(title: "Takeaway", recipeData: nil)), saved: {
+            let r = try! #require(entry.recordFromSystemFields())
+            SharedMealEdit(recipe: .init(title: "Takeaway", recipeData: nil)).apply(to: r)
+            return r
+        }())
+        #expect(renamed.recipeTitle == "Takeaway")
+        #expect(renamed.notes == "old")
+    }
+
     @Test func otherRecordTypesAreIgnored() {
         let other = CKRecord(recordType: "Something", recordID: CKRecord.ID(recordName: "x", zoneID: zone))
         #expect(SharedMealEntry(record: other) == nil)

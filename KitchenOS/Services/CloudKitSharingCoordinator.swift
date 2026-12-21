@@ -185,6 +185,9 @@ final class CloudKitSharingCoordinator {
             if let refreshed = try await container.privateCloudDatabase.record(for: share.recordID) as? CKShare {
                 applyShare(refreshed)
             }
+        } catch let ckError as CKError where ckError.code == .unknownItem {
+            // Stopped from Manage Access or another device.
+            clearShare()
         } catch {
             errorMessage = Self.friendlyMessage(for: error)
         }
@@ -197,11 +200,9 @@ final class CloudKitSharingCoordinator {
 
         do {
             try await container.privateCloudDatabase.deleteRecord(withID: share.recordID)
-            UserDefaults.standard.removeObject(forKey: shareRecordIDKey)
-            currentShare = nil
-            shareURL = nil
-            participants = []
-            isOwner = true
+            clearShare()
+        } catch let ckError as CKError where ckError.code == .unknownItem {
+            clearShare()
         } catch {
             errorMessage = Self.friendlyMessage(for: error)
         }
@@ -311,6 +312,14 @@ final class CloudKitSharingCoordinator {
         } while true
 
         return nil
+    }
+
+    private func clearShare() {
+        UserDefaults.standard.removeObject(forKey: shareRecordIDKey)
+        currentShare = nil
+        shareURL = nil
+        participants = []
+        isOwner = true
     }
 
     private func applyShare(_ share: CKShare) {
