@@ -31,15 +31,156 @@ enum NavigationItem: String, CaseIterable, Identifiable {
     }
 }
 
+/// Tabs on compact width; Dashboard and Recipe Store live behind More.
+enum CompactTab: Hashable {
+    case plan, recipes, shopping, pantry, more
+
+    init(_ item: NavigationItem?) {
+        switch item {
+        case .calendar, nil: self = .plan
+        case .recipes: self = .recipes
+        case .shopping: self = .shopping
+        case .pantry: self = .pantry
+        case .dashboard, .store: self = .more
+        }
+    }
+
+    var item: NavigationItem? {
+        switch self {
+        case .plan: return .calendar
+        case .recipes: return .recipes
+        case .shopping: return .shopping
+        case .pantry: return .pantry
+        case .more: return nil
+        }
+    }
+}
+
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
-    
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    // `selectedItem` is the one source of truth; the tab bar and the sidebar are views onto it,
+    // so folding or unfolding a Duo keeps the screen.
     @State private var selectedItem: NavigationItem? = .calendar
+    @State private var morePath: [NavigationItem] = []
     @State private var showSettings: Bool = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @State private var remoteChangeTask: Task<Void, Never>?
-    
+
+    private var isCompact: Bool { sizeClass == .compact }
+
     var body: some View {
+        Group {
+            if isCompact { tabShell } else { splitShell }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+        }
+        .onAppear {
+            #if DEBUG
+            SampleData.seedIfRequested(in: modelContext)
+            if let item = SampleData.initialItem { selectedItem = item }
+            #endif
+            syncMorePath()
+        }
+        .onChange(of: sizeClass) { _, _ in syncMorePath() }
+        .task {
+            // Give the app a moment to render before doing heavy lifting
+            try? await Task.sleep(for: .seconds(2))
+            RecordDeduplicator.run(in: modelContext)
+            ProfilingEngine.updateLearnedPreferences(context: modelContext)
+            PantryService.shared.rescheduleExpiryReminders(in: modelContext)
+        }
+        // CloudKit imports can bring in a second copy of a day or of the profile.
+        .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: RunLoop.main)) { _ in
+            remoteChangeTask?.cancel()
+            remoteChangeTask = Task {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                RecordDeduplicator.run(in: modelContext)
+            }
+        }
+    }
+
+    // MARK: Compact (iPhone, folded Duo, Slide Over)
+
+    private var tabBinding: Binding<CompactTab> {
+        Binding(
+            get: { CompactTab(selectedItem) },
+            set: { tab in
+                if let item = tab.item {
+                    selectedItem = item
+                } else if CompactTab(selectedItem) != .more {
+                    // Re-entering More shows its list, not the screen that was open before.
+                    selectedItem = nil
+                    morePath = []
+                }
+            }
+        )
+    }
+
+    private var tabShell: some View {
+        TabView(selection: tabBinding) {
+            Tab("Plan", systemImage: NavigationItem.calendar.icon, value: CompactTab.plan) {
+                NavigationStack { WeekPlanView() }
+            }
+            Tab("Recipes", systemImage: NavigationItem.recipes.icon, value: CompactTab.recipes) {
+                RecipeLibraryView()
+                    .overlay(alignment: .bottomTrailing) { ShoppingOverlayView() }
+            }
+            Tab("Shopping", systemImage: NavigationItem.shopping.icon, value: CompactTab.shopping) {
+                ShoppingListView()
+            }
+            Tab("Pantry", systemImage: NavigationItem.pantry.icon, value: CompactTab.pantry) {
+                PantryView()
+            }
+            Tab("More", systemImage: "ellipsis", value: CompactTab.more) {
+                moreTab
+            }
+        }
+    }
+
+    private var moreTab: some View {
+        NavigationStack(path: $morePath) {
+            List {
+                ForEach([NavigationItem.dashboard, .store]) { item in
+                    NavigationLink(value: item) {
+                        Label(item.rawValue, systemImage: item.icon)
+                    }
+                }
+                Button {
+                    showSettings = true
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                        .foregroundStyle(.primary)
+                }
+            }
+            .navigationTitle("More")
+            .navigationDestination(for: NavigationItem.self) { item in
+                switch item {
+                case .store: RecipeStoreView()
+                default: DashboardView(isSidebarOpen: false)
+                }
+            }
+        }
+        .onChange(of: morePath) { _, path in
+            if let last = path.last { selectedItem = last } else if CompactTab(selectedItem) == .more { selectedItem = nil }
+        }
+    }
+
+    /// Entering compact with Dashboard or Store open pushes it onto the More stack.
+    private func syncMorePath() {
+        guard isCompact else {
+            if selectedItem == nil { selectedItem = .dashboard }
+            return
+        }
+        if let item = selectedItem, CompactTab(item) == .more { morePath = [item] }
+    }
+
+    // MARK: Regular (iPad, unfolded Duo)
+
+    private var splitShell: some View {
         ZStack(alignment: .bottomTrailing) {
             NavigationSplitView(columnVisibility: $columnVisibility) {
                 List(NavigationItem.allCases, selection: $selectedItem) { item in
@@ -65,14 +206,12 @@ struct ContentView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        
+                        .accessibilityLabel("Settings")
+
                         Spacer()
                     }
                     .padding(.horizontal, 8)
                     .padding(.bottom, 8)
-                }
-                .sheet(isPresented: $showSettings) {
-                    SettingsView()
                 }
             } detail: {
                 if let selectedItem {
@@ -98,23 +237,6 @@ struct ContentView: View {
             if selectedItem == .recipes {
                 ShoppingOverlayView()
                     .allowsHitTesting(true)
-            }
-            
-        }
-        .task {
-            // Give the app a moment to render before doing heavy lifting
-            try? await Task.sleep(for: .seconds(2))
-            RecordDeduplicator.run(in: modelContext)
-            ProfilingEngine.updateLearnedPreferences(context: modelContext)
-            PantryService.shared.rescheduleExpiryReminders(in: modelContext)
-        }
-        // CloudKit imports can bring in a second copy of a day or of the profile.
-        .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: RunLoop.main)) { _ in
-            remoteChangeTask?.cancel()
-            remoteChangeTask = Task {
-                try? await Task.sleep(for: .seconds(2))
-                guard !Task.isCancelled else { return }
-                RecordDeduplicator.run(in: modelContext)
             }
         }
     }
