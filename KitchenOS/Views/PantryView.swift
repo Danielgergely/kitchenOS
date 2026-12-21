@@ -518,10 +518,9 @@ private struct ReceiptCandidateRow: View {
                     TextField("Amount", value: $candidate.amount, format: .number)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
-                        .frame(width: 72)
-                        .padding(.horizontal, 8)
-                        .frame(minHeight: 36)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .textFieldStyle(.roundedBorder)
+                        .foregroundStyle(.primary)
+                        .frame(width: 88)
                     Picker("Unit", selection: $candidate.unit) {
                         ForEach(Unit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }

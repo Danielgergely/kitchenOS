@@ -20,14 +20,6 @@ struct UseSoonWidget: View {
             title: "Use Soon",
             subtitle: subtitle
         ) {
-            ZStack {
-                Circle().fill(Color.red.opacity(0.1))
-                Image(systemName: "clock.badge.exclamationmark")
-                    .font(.title)
-                    .foregroundStyle(.red)
-                    .accessibilityHidden(true)
-            }
-        } extraStats: {
             if items.isEmpty {
                 Text(isPantryEmpty ? "No stock yet" : "All fresh")
                     .font(.headline)

@@ -35,47 +35,11 @@ struct StoreBookDetailView: View {
         ScrollView {
             VStack(spacing: 0) {
                 
-                // --- HERO BACKGROUND & COVER ---
-                ZStack(alignment: .bottom) {
-                    if let urlString = book.coverImageUrl, let url = URL(string: urlString) {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image.resizable()
-                                     .scaledToFill()
-                                     .frame(height: 320)
-                                     .blur(radius: 30)
-                                     .clipped()
-                                     .overlay(
-                                        LinearGradient(
-                                            colors: [.clear, Color(uiColor: .systemBackground)],
-                                            startPoint: .center,
-                                            endPoint: .bottom
-                                        )
-                                     )
-                            } else {
-                                Color.secondary.opacity(0.1).frame(height: 320)
-                            }
-                        }
-                    }
-                    
-                    // The Actual Crisp Cover Image
-                    if let urlString = book.coverImageUrl, let url = URL(string: urlString) {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image.resizable()
-                                     .scaledToFill()
-                                     .frame(width: 180, height: 180)
-                                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                     .accessibilityHidden(true)
-                                     .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
-                            }
-                        }
-                        .offset(y: 40)
-                    }
-                }
-                .padding(.bottom, 60)
-                
-                
+                // --- HERO: cover (or tinted stand-in) ---
+                cover
+                    .padding(.top, 24)
+                    .padding(.bottom, 24)
+
                 VStack(spacing: 28) {
                     // --- TITLE & INFO ---
                     VStack(spacing: 8) {
@@ -83,6 +47,12 @@ struct StoreBookDetailView: View {
                             .font(.title.bold())
                             .multilineTextAlignment(.center)
                         
+                        if let author = book.author, !author.isEmpty {
+                            Text(author)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+
                         if let count = book.recipeCount {
                             Label("\(count) Recipes", systemImage: "book.pages")
                                 .font(.subheadline)
@@ -112,8 +82,8 @@ struct StoreBookDetailView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
-                        .background(Color(uiColor: .secondarySystemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .background(Color(uiColor: .secondarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .padding(.horizontal)
                     }
                     
@@ -136,8 +106,41 @@ struct StoreBookDetailView: View {
                 }
             }
             .padding(.bottom, 40)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
         }
         .navigationBarTitleDisplayMode(.inline)
-        .ignoresSafeArea(edges: .top)
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
+
+    private var cover: some View {
+        Group {
+            if let urlString = book.coverImageUrl, let url = URL(string: urlString) {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else if phase.error != nil {
+                        placeholderCover
+                    } else {
+                        Color(uiColor: .secondarySystemBackground).overlay { ProgressView() }
+                    }
+                }
+            } else {
+                placeholderCover
+            }
+        }
+        .frame(width: 180, height: 180)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.2), radius: 16, y: 8)
+        .accessibilityHidden(true)
+    }
+
+    private var placeholderCover: some View {
+        ZStack {
+            LinearGradient(colors: [.orange.opacity(0.35), .orange.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Image(systemName: "book.pages.fill")
+                .font(.system(size: 56))
+                .foregroundStyle(.orange.opacity(0.8))
+        }
     }
 }

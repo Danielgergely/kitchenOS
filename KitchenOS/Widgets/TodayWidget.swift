@@ -44,52 +44,14 @@ struct TodayWidget: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.vertical, isCompact ? 8 : 0)
-                } else if isCompact {
-                    VStack(spacing: 12) {
-                        ForEach(todaysMeals.sorted(by: { Self.order($0.type) < Self.order($1.type) })) { meal in
-                            compactRow(meal)
-                        }
-                    }
                 } else {
-                    let mealLayout = isLandscape ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-                    
-                    mealLayout {
-                        ForEach(todaysMeals.sorted(by: { Self.order($0.type) < Self.order($1.type) })) { meal in
-                            
-                            // Individual Meal Item
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(meal.type.rawValue.capitalized)
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.secondary)
-                                    .textCase(.uppercase)
-                                
-                                let leftoverImageData = getLeftoverImage(for: meal)
-                                
-                                if let data = meal.recipe?.image ?? leftoverImageData, let uiImage = UIImage(data: data) {
-                                    Image(uiImage: uiImage)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(minWidth: 60, maxWidth: .infinity, minHeight: 40, maxHeight: .infinity)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                        .opacity(meal.cookingType == .leftovers ? 0.3 : 1.0)
-                                } else {
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .fill(Color.blue.opacity(0.1))
-                                        .frame(minWidth: 60, maxWidth: .infinity, minHeight: 40, maxHeight: .infinity)
-                                        .overlay {
-                                            Image(systemName: "fork.knife").foregroundStyle(.blue.opacity(0.5))
-                                        }
-                                }
-                                
-                                Text(meal.displayTitle)
-                                    .font(.headline)
-                                    .lineLimit(2)
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        }
+                    let sorted = todaysMeals.sorted(by: { Self.order($0.type) < Self.order($1.type) })
+                    let columns = [GridItem(.adaptive(minimum: 260), spacing: 16, alignment: .top)]
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+                        ForEach(sorted) { meal in compactRow(meal) }
                     }
-                    .frame(maxHeight: .infinity)
-                }                
+                    Spacer(minLength: 0)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -106,8 +68,16 @@ struct TodayWidget: View {
                         .scaledToFill()
                         .opacity(meal.cookingType == .leftovers ? 0.3 : 1.0)
                 } else {
-                    Color.blue.opacity(0.1)
-                        .overlay { Image(systemName: "fork.knife").foregroundStyle(.blue.opacity(0.5)) }
+                    let tint = meal.recipe?.type.tint ?? .blue
+                    tint.opacity(0.18)
+                        .overlay {
+                            if let type = meal.recipe?.type {
+                                Image(type.info.icon).renderingMode(.template).resizable().scaledToFit()
+                                    .frame(width: 28, height: 28).foregroundStyle(tint.opacity(0.85))
+                            } else {
+                                Image(systemName: "fork.knife").foregroundStyle(tint.opacity(0.6))
+                            }
+                        }
                 }
             }
             .frame(width: 56, height: 56)

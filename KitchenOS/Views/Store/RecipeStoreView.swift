@@ -20,6 +20,9 @@ struct RecipeStoreView: View {
     @State private var listingError: Error?
 
     @State private var toastMessage: String?
+    #if DEBUG
+    @State private var debugBook: StoreRecipeBook?
+    #endif
 
     @State private var pendingImport: (backup: TransferBackup, book: StoreRecipeBook)?
     @State private var showingOverwriteAlert = false
@@ -73,6 +76,12 @@ struct RecipeStoreView: View {
             StoreBookDetailView(book: book) { perform($0, on: book) }
         }
         .task { await fetchBooks() }
+        #if DEBUG
+        .navigationDestination(item: $debugBook) { book in
+            StoreBookDetailView(book: book) { perform($0, on: book) }
+        }
+        .onAppear { if SampleData.screen == "storeBook" { debugBook = SampleData.storeBooks.first } }
+        #endif
         .overlay(alignment: .top) {
             if let toastMessage {
                 Label(toastMessage, systemImage: "checkmark.circle.fill")

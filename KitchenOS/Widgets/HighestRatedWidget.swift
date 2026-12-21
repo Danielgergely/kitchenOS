@@ -33,7 +33,7 @@ struct HighestRatedWidget: View {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(Color.yellow.opacity(0.2))
                     .overlay {
-                        Image(systemName: "star.fill").font(.title).foregroundStyle(.yellow)
+                        Image(systemName: "fork.knife").font(.title3).foregroundStyle(.yellow.opacity(0.8))
                     }
             }
         } extraStats: {
@@ -72,5 +72,6 @@ struct HighestRatedWidget: View {
                 }
             }
         }
+        .art(topRecipe?.image != nil)
     }
 }
