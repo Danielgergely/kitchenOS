@@ -161,35 +161,41 @@ For each PRODUCT bought, return one item:
 - name: the generic ingredient a cook would recognise, singular, lower case, in ${language},
   without brand, store label, packaging, size or marketing words.
   Examples: "M-Bud Rahm 2.5dl" -> "cream"; "Coop Naturaplan Bio Rüebli 1kg" -> "carrot";
-  "Prix Garantie Spaghetti 500g" -> "spaghetti"; "Ftg. Vollmilch UHT 1L" -> "whole milk";
+  "Prix Garantie Spaghetti 500g" -> "spaghetti"; "Vollmilch UHT 1L" -> "whole milk";
   "Cailler Milch-Nuss 100g" -> "milk chocolate"; "Le Gruyère AOP rézent" -> "gruyère";
   "M-Classic Pouletbrust" -> "chicken breast"; "Qualité&Prix Penne" -> "penne"; "Zitronen Netz" -> "lemon";
   "Lindt Excellence 70%" -> "dark chocolate"; "Hinterschinken geschn." -> "ham".
   If ${language} is not English, translate these examples accordingly (e.g. German: "Rahm", "Karotte").
 - amount and unit: the total quantity bought, using ONLY these units: ${UNITS.join(", ")}.
   Read sizes from the product text: "2.5dl" -> 2.5 dl, "500g" -> 500 g, "1L"/"1lt" -> 1 l, "6x1.5l" -> 9 l,
-  "4 Stk"/"4St"/"4 pcs" -> 4 piece. Multiply by a count line ("2 x 1.95", "2 Stk à", "3x") when it belongs to the product.
+  "4 Stk"/"4St"/"4 pcs" -> 4 piece. A line holding only a count and unit price ("2 x 1.40", "2 Stk à 1.40", "3x") belongs to the
+  neighbouring product line (usually the one directly above it): multiply that product's quantity by the count
+  (e.g. "Rüebli 1kg" followed by "2 x 1.40" -> 2 kg) and never return the count line as its own item.
   Weighed goods ("0.734 kg x 3.90/kg", "Gewicht 0.512kg") -> that weight in kg. If no size is known, use amount = count and unit "piece".
 - area: where it is normally stored at home: "fridge" (dairy, fresh meat and fish, cold cuts, eggs in CH,
-  opened sauces, fresh herbs), "freezer" (frozen goods: "TK", "tiefgekühlt", "surgelé", "Glace"),
+  opened sauces, fresh herbs, most fresh vegetables such as carrots, salad, peppers, courgettes, berries),
+  "freezer" (frozen goods: "TK", "tiefgekühlt", "surgelé", "Glace"),
   "spices" (dried herbs, spices, salt, pepper, stock cubes, vanilla), otherwise "cupboard" (pasta, rice,
-  flour, sugar, cans, oil, bread, most fruit and vegetables that keep at room temperature, drinks).
+  flour, sugar, cans, oil, bread, UHT milk, drinks, and produce kept at room temperature: potatoes, onions,
+  garlic, tomatoes, bananas, apples, citrus).
 - keepsDays: a realistic estimate of how many days the unopened product keeps in that area
   (fresh fish 2, minced meat 2, fresh chicken 3, milk 7, cream 10, yoghurt 14, hard cheese 60, eggs 21,
   salad 5, berries 4, bananas 6, apples 30, potatoes 30, bread 3, frozen 180, pasta/rice/cans 365,
   spices 730).
-- isFood: true for things you eat or drink. false for everything else: bags ("Tragtasche", "Sac",
-  "Papiersack"), deposit ("Depot", "Pfand", "consigne"), discounts and promotions ("Rabatt", "Aktion",
-  "Rabais", "-20%", "Cumulus", "Supercard", "Bon"), totals and subtotals ("Total", "Summe", "Zwischensumme",
-  "TOTAL CHF"), payment lines ("Twint", "Karte", "Bar", "Rückgeld", "Visa", "Mastercard", "Postcard"), VAT
-  ("MWST", "TVA", "inkl."), loyalty points, store address, dates, cashier, and non-food products
-  (detergent, toilet paper, cosmetics, batteries, flowers, pet food, magazines).
-  Still return such lines as items with isFood = false so the app can show what was skipped.
-- sourceLine: the receipt line (or joined lines) the item came from, copied exactly.
+- isFood: true for things you eat or drink. false for charged lines that are not food: bags ("Tragtasche",
+  "Sac", "Papiersack"), deposit ("Depot", "Pfand", "consigne"), discounts and promotions ("Rabatt", "Aktion",
+  "Rabais", "-20%", "Cumulus", "Supercard", "Bon"), and non-food products (detergent, toilet paper, cosmetics,
+  batteries, flowers, pet food, magazines). Give these a short plain name ("bag", "deposit", "discount",
+  "toilet paper") so the app can show what was skipped.
+Do NOT return lines that are not purchases at all: store name and address, dates, cashier, totals and subtotals
+("Total", "Summe", "Zwischensumme", "TOTAL CHF"), payment and change ("Twint", "Karte", "Bar", "Rückgeld", "Visa",
+"Mastercard", "Postcard"), VAT ("MWST", "TVA", "inkl."), loyalty point balances.
+- sourceLine: the receipt line (or lines joined with " / ") the item came from, copied exactly, without the
+  "N: " line number shown below.
 
-Common receipt abbreviations: Migros "M-Bud"/"M-Budget", "M-Classic", "Bio", "Ftg."=fettarm; Coop "Prix Garantie",
+Common receipt abbreviations: Migros "M-Bud"/"M-Budget", "M-Classic", "Bio", "Ftg."=fettarm=low-fat; Coop "Prix Garantie",
 "Naturaplan", "Qualité&Prix", "Fine Food", "Betty Bossi"; Aldi Suisse/Lidl Swiss store brands
-("Milbona", "Crivit" is non-food), "Stk"=Stück=piece, "Pkg"/"Pack"=pack, "Fl"=bottle, "Bt"/"Btl"=bag, "geschn."=sliced,
+("Milbona", "Crivit" is non-food), "Stk"=Stück=piece, "Pkg"/"Pack"=pack, "Fl"=Flasche=bottle, "Bt"/"Btl"=bag, "geschn."=sliced,
 "gem."=ground, "Bio"=organic (drop it from the name), "AOP"/"IP-Suisse"/"Swissness" labels (drop),
 French: "crème entière", "lait", "beurre", "pce", "bte"=can, "sach."=bag.
 Merge a product split across two OCR lines. Do not invent products that are not on the receipt.

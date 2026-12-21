@@ -170,6 +170,6 @@ export function sanitizeReceiptItems(d: any) {
       area: AREAS.includes(i.area) ? i.area : "cupboard",
       keepsDays: clampInt(i.keepsDays, 0, 3650, 7),
       isFood: i.isFood !== false,
-      sourceLine: cleanStr(i.sourceLine, 300),
+      sourceLine: cleanStr(i.sourceLine, 300).replace(/^\d{1,3}: /, ""),
     }));
 }

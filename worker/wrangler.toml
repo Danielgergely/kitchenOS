@@ -14,7 +14,7 @@ APP_ATTEST_ALLOW_DEVELOPMENT = "true"
 
 [[kv_namespaces]]
 binding = "KV"
-id = "REPLACE_ME"
+id = "493619755441467e98b4bab6ccf90ef3"
 
 [[ratelimits]]
 name = "DEVICE_LIMITER"
