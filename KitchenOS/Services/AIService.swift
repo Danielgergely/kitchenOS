@@ -345,13 +345,15 @@ class AIService {
         ]
     }
     
-    func recommendFromLibrary(context: RecommendationContext, preferences: UserPreferences, upcomingMeals: [PlannedMeal], pastMeals: [PlannedMeal], availableRecipes: [Recipe]) async throws -> [LibraryRecommendationResult] {
-        
+    func recommendFromLibrary(context: RecommendationContext, preferences: UserPreferences, upcomingMeals: [PlannedMeal], pastMeals: [PlannedMeal], availableRecipes allRecipes: [Recipe]) async throws -> [LibraryRecommendationResult] {
+        // The model never sees recipes the user can't eat, and its picks are re-checked below.
+        let availableRecipes = DietaryFilter.safeRecipes(allRecipes, preferences: preferences)
+
         guard !availableRecipes.isEmpty else {
             throw NSError(
                 domain: "AIService",
                 code: -2,
-                userInfo: [NSLocalizedDescriptionKey: "No recipes in library."]
+                userInfo: [NSLocalizedDescriptionKey: allRecipes.isEmpty ? "No recipes in library." : "No recipes in your library match your allergies and diet."]
             )
         }
             
@@ -458,7 +460,9 @@ class AIService {
             data = geminiData
         }
 
-        return try JSONDecoder().decode([LibraryRecommendationResult].self, from: data)
+        let picks = try JSONDecoder().decode([LibraryRecommendationResult].self, from: data)
+        let safePicks = DietaryFilter.filter(picks, recipes: availableRecipes, preferences: preferences)
+        return safePicks.isEmpty ? ruleBasedPicks() : safePicks
     }
 }
 

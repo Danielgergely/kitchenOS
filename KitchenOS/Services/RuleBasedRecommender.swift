@@ -4,8 +4,8 @@
 //
 //  Picks recipes from the library with plain scoring rules — the no-AI
 //  fallback for meal suggestions, so they work on every device without a
-//  server. It honours the same constraints the AI prompt spells out: allergies
-//  and dislikes are excluded, upcoming meals are skipped, recent meals are
+//  server. It honours the same constraints the AI prompt spells out: allergies,
+//  dislikes and the diet are excluded, upcoming meals are skipped, recent meals are
 //  pushed down, and requested ingredients, favourites and the vibe push up.
 //
 
@@ -24,13 +24,12 @@ enum RuleBasedRecommender {
         let maxTime = context.timeOverride ?? preferences.maxPrepTimeMinutes ?? 60
         let upcoming = Set(upcomingMeals.map { $0.displayTitle.lowercased() })
         let recent = Set(pastMeals.map { $0.displayTitle.lowercased() })
-        let avoided = (preferences.allergies + preferences.dislikedIngredients).map { $0.lowercased() }
         let requested = terms(in: context.includedIngredients, separators: ",")
         let vibe = terms(in: context.vibe, separators: " ,").filter { $0.count > 3 }
 
         let safe = availableRecipes.filter { recipe in
             !upcoming.contains(recipe.title.lowercased())
-                && !avoided.contains { searchableText(of: recipe).contains($0) }
+                && DietaryFilter.isAllowed(recipe, preferences: preferences)
         }
         // Time is a preference, not a hard rule: if nothing fits, ignore it.
         let quickEnough = safe.filter { $0.prepTime.totalMinutes <= maxTime }
