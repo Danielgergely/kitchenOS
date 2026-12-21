@@ -37,7 +37,7 @@ enum OnDeviceModel {
     }
 
     /// Leaves room in the context window for the instructions and the answer.
-    private static let maxInputCharacters = 6_000
+    static let maxInputCharacters = 6_000
 
     static func extractRecipe(fromText text: String, availableTags: [String]) async throws -> ExtractedRecipe {
         let language = RecipeLanguage.current.resolvedLanguageName
@@ -55,6 +55,58 @@ enum OnDeviceModel {
         )
         return response.content.extractedRecipe
     }
+}
+
+// MARK: - Receipts
+
+extension OnDeviceModel {
+    static func parseReceipt(lines: [String]) async throws -> [ReceiptCandidate] {
+        let language = RecipeLanguage.current.resolvedLanguageName
+        let session = LanguageModelSession(instructions: """
+            You read grocery receipts. Return one item per purchased product.
+            Names are generic, singular, lower case, in \(language), without brand or size.
+            Fold count lines like "2 x 1.40" into the product above. Skip totals, payment, VAT and header lines.
+            Bags, deposit, discounts and non-food products have isFood false.
+            """)
+        let text = lines.joined(separator: "\n")
+        let response = try await session.respond(
+            to: "Receipt lines:\n\n" + String(text.prefix(maxInputCharacters)),
+            generating: GeneratedReceipt.self
+        )
+        return response.content.items.map {
+            ReceiptCandidate(
+                name: $0.name,
+                amount: $0.amount,
+                unit: Unit(rawValue: $0.unit) ?? .piece,
+                area: PantryArea(rawValue: $0.area) ?? .cupboard,
+                keepsDays: $0.keepsDays,
+                isFood: $0.isFood,
+                sourceLine: $0.sourceLine
+            )
+        }
+    }
+}
+
+@Generable
+struct GeneratedReceipt {
+    var items: [GeneratedReceiptItem]
+}
+
+@Generable
+struct GeneratedReceiptItem {
+    @Guide(description: "Generic product name, e.g. \"cream\"")
+    var name: String
+    @Guide(description: "Package size or count; 1 if none is printed")
+    var amount: Double
+    @Guide(.anyOf(Unit.allCases.map(\.rawValue)))
+    var unit: String
+    @Guide(description: "Where it is stored", .anyOf(PantryArea.allCases.map(\.rawValue)))
+    var area: String
+    @Guide(description: "Days it keeps unopened")
+    var keepsDays: Int
+    var isFood: Bool
+    @Guide(description: "The receipt line it came from")
+    var sourceLine: String
 }
 
 // MARK: - Generated types

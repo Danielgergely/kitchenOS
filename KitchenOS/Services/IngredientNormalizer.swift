@@ -143,7 +143,13 @@ enum IngredientNormalizer {
         "potato": "potato", "potatoes": "potato", "kartoffel": "potato",
         "kartoffeln": "potato", "pomme de terre": "potato",
         "carrot": "carrot", "carrots": "carrot", "karotte": "carrot",
-        "möhre": "carrot", "carotte": "carrot"
+        "möhre": "carrot", "carotte": "carrot",
+        // Swiss/German receipt words
+        "rüebli": "carrot", "karotten": "carrot", "zwiebeln": "onion", "oignons": "onion",
+        "cream": "cream", "rahm": "cream", "vollrahm": "cream", "halbrahm": "cream", "sahne": "cream",
+        "crème": "cream", "creme": "cream",
+        "yogurt": "yogurt", "yoghurt": "yogurt", "joghurt": "yogurt", "jogurt": "yogurt", "yaourt": "yogurt",
+        "vollmilch": "milk", "milchdrink": "milk"
     ]
 
     /// canonical key → preferred display label.

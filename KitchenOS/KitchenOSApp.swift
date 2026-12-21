@@ -15,6 +15,7 @@ struct KitchenOSApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     // Use the singleton so AppDelegate's async accept() updates the same instance SwiftUI observes.
     let sharedPlanService = SharedPlanService.shared
+    let pantryService = PantryService.shared
     let containerResult: Result<ModelContainer, Error> = makeModelContainer()
 
     var body: some Scene {
@@ -28,6 +29,7 @@ struct KitchenOSApp: App {
             }
         }
         .environment(sharedPlanService)
+        .environment(pantryService)
     }
 }
 
