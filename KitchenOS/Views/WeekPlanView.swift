@@ -72,7 +72,7 @@ struct WeekPlanView: View {
             ToolbarItem(placement: .topBarLeading) {
                 // Falls back to menus when the detail column is narrow (Split View, Slide Over).
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { viewModePicker.pickerStyle(.segmented).frame(maxWidth: 200); planPicker(segmented: true) }
+                    HStack(spacing: 8) { viewModePicker.pickerStyle(.segmented).frame(width: 200); planPicker(segmented: true).frame(width: 170) }
                     HStack(spacing: 8) { viewModePicker.pickerStyle(.menu); planPicker(segmented: false) }
                 }
                 .buttonStyle(.plain)

@@ -112,8 +112,7 @@ struct ContentView: View {
                 if let item = tab.item {
                     selectedItem = item
                 } else if CompactTab(selectedItem) != .more {
-                    // Re-entering More shows its list, not the screen that was open before.
-                    selectedItem = nil
+                    selectedItem = .dashboard
                     morePath = []
                 }
             }
@@ -153,8 +152,8 @@ struct ContentView: View {
                     showSettings = true
                 } label: {
                     Label("Settings", systemImage: "gearshape")
-                        .foregroundStyle(.primary)
                 }
+                .tint(.primary)
             }
             .navigationTitle("More")
             .navigationDestination(for: NavigationItem.self) { item in
@@ -165,7 +164,7 @@ struct ContentView: View {
             }
         }
         .onChange(of: morePath) { _, path in
-            if let last = path.last { selectedItem = last } else if CompactTab(selectedItem) == .more { selectedItem = nil }
+            if let last = path.last { selectedItem = last }
         }
     }
 
