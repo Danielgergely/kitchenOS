@@ -37,7 +37,6 @@ enum RuleBasedRecommender {
 
         let scored = candidates.map { recipe -> (recipe: Recipe, score: Double, reasons: [String]) in
             let text = searchableText(of: recipe)
-            let tagNames: [String] = (recipe.tags ?? []).map { $0.name }
             var score = Double.random(in: 0..<1) // variety between equally good picks
             var reasons: [String] = []
 
@@ -46,23 +45,12 @@ enum RuleBasedRecommender {
                 score += 3 * Double(hits.count)
                 reasons.append("Has \(hits.joined(separator: " and ")), as you asked")
             }
-            if let tag = tagNames.first(where: { name in preferences.favoriteTags.contains { $0.caseInsensitiveCompare(name) == .orderedSame } }) {
-                score += 2
-                reasons.append("\(tag) is one of your favourite styles")
-            }
-            if let favourite = preferences.favoriteIngredients.first(where: { text.contains($0.lowercased()) }) {
-                score += 1
-                reasons.append("Uses \(favourite.lowercased()), a favourite of yours")
-            }
+            let taste = preference(recipe, preferences: preferences, recentTitles: recent)
+            score += taste.score
+            reasons += taste.reasons
             if vibe.contains(where: { text.contains($0) }) {
                 score += 1
                 reasons.append("Fits the \(context.vibe) mood")
-            }
-            if let rating = recipe.averageRating {
-                score += rating / 5
-            }
-            if recent.contains(recipe.title.lowercased()) {
-                score -= 3
             }
             return (recipe, score, reasons)
         }
@@ -75,6 +63,33 @@ enum RuleBasedRecommender {
                 let reason = (pick.reasons.prefix(2) + [time]).joined(separator: ". ") + "."
                 return LibraryRecommendationResult(recipeId: pick.recipe.id, reason: reason)
             }
+    }
+
+    /// Taste signals without randomness: favourite style +2, favourite ingredient +1,
+    /// rating/5, cooked recently −3. Also ranks leftover suggestions.
+    static func preference(_ recipe: Recipe, preferences: UserPreferences?,
+                           recentTitles: Set<String>) -> (score: Double, reasons: [String]) {
+        var score = 0.0
+        var reasons: [String] = []
+        if let preferences {
+            let text = searchableText(of: recipe)
+            let tagNames: [String] = (recipe.tags ?? []).map { $0.name }
+            if let tag = tagNames.first(where: { name in preferences.favoriteTags.contains { $0.caseInsensitiveCompare(name) == .orderedSame } }) {
+                score += 2
+                reasons.append("\(tag) is one of your favourite styles")
+            }
+            if let favourite = preferences.favoriteIngredients.first(where: { text.contains($0.lowercased()) }) {
+                score += 1
+                reasons.append("Uses \(favourite.lowercased()), a favourite of yours")
+            }
+        }
+        if let rating = recipe.averageRating {
+            score += rating / 5
+        }
+        if recentTitles.contains(recipe.title.lowercased()) {
+            score -= 3
+        }
+        return (score, reasons)
     }
 
     private static func terms(in text: String, separators: String) -> [String] {

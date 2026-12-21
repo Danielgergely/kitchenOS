@@ -492,16 +492,24 @@ enum ShoppingListBuilder {
                        atHome: lines.filter(\.coveredByPantry).count)
     }
 
+    /// Plan rows list what the meals need; the pantry gets the whole packs that come home,
+    /// so the rest after cooking stays visible.
+    static func boughtQuantity(_ item: ShoppingItem) -> (amount: Double, unit: Unit) {
+        item.fromPlan ? PackSizes.purchase(name: item.name, amount: item.amount, unit: item.unit) : (item.amount, item.unit)
+    }
+
     /// Checked-off items go into the pantry once; unchecking takes them out again.
     static func syncCheckedItems(_ items: [ShoppingItem], in context: ModelContext, now: Date = Date()) {
         for item in items {
             if item.isChecked, item.pantryAddedAt == nil, !item.coveredByPantry {
-                PantryStock.add(PantryAddition(name: item.name, amount: item.amount, unit: item.unit, source: .shopping),
+                let bought = boughtQuantity(item)
+                PantryStock.add(PantryAddition(name: item.name, amount: bought.amount, unit: bought.unit, source: .shopping),
                                 in: context, now: now)
                 item.pantryAddedAt = now
             } else if !item.isChecked, item.pantryAddedAt != nil {
                 var ignored: [PantryItemSnapshot] = []
-                PantryStock.take(name: item.name, amount: item.amount, unit: item.unit, in: context, snapshots: &ignored)
+                let bought = boughtQuantity(item)
+                PantryStock.take(name: item.name, amount: bought.amount, unit: bought.unit, in: context, snapshots: &ignored)
                 item.pantryAddedAt = nil
             }
         }

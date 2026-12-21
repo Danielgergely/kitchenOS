@@ -20,15 +20,18 @@ enum IngredientNormalizer {
     /// A stable key used only for *matching* (never shown to the user).
     /// Two ingredient names that produce the same key are treated as the same thing.
     static func canonicalKey(_ raw: String) -> String {
-        let cleaned = strippedOfDescriptors(clean(raw))
-        let candidate = cleaned.isEmpty ? clean(raw) : cleaned
+        // Whole phrase first, so "crème fraîche" or "ground beef" survive descriptor stripping.
+        let whole = clean(raw)
+        if let canon = lookup(whole) ?? lookup(singularized(whole)) { return canon }
 
+        let cleaned = strippedOfDescriptors(whole)
+        let candidate = cleaned.isEmpty ? whole : cleaned
         // Exact synonym / translation hit.
-        if let canon = synonyms[candidate] { return canon }
+        if let canon = lookup(candidate) { return canon }
 
         // Try the singular form (English plurals).
         let singular = singularized(candidate)
-        if let canon = synonyms[singular] { return canon }
+        if let canon = lookup(singular) { return canon }
 
         return singular
     }
@@ -40,6 +43,10 @@ enum IngredientNormalizer {
         let key = canonicalKey(raw)
         if let pretty = displayNames[key] { return pretty }
         return clean(raw).capitalized
+    }
+
+    private static func lookup(_ name: String) -> String? {
+        synonyms[name] ?? PackSizes.aliases[name]
     }
 
     // MARK: - Text processing
@@ -102,7 +109,9 @@ enum IngredientNormalizer {
         "frisch", "frische", "getrocknet", "gemahlen", "gehackt", "gewürfelt", "groß",
         "große", "klein", "kleine", "reif", "roh", "gekocht", "ganze", "fein",
         // French
-        "frais", "fraîche", "haché", "hachée", "émincé", "moulu", "cuit", "cru", "gros"
+        "frais", "fraîche",
+        // Quantity words that end up in the name ("1 bunch coriander")
+        "bunch", "bund", "handful", "haché", "hachée", "émincé", "moulu", "cuit", "cru", "gros"
     ]
 
     /// normalized-name → canonical key. Conservative: only true synonyms and
