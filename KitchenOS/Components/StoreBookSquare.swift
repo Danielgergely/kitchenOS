@@ -15,65 +15,63 @@ struct StoreBookSquare: View {
         VStack(alignment: .leading, spacing: 0) {
             
             // --- Cover Image ---
-            ZStack {
-                if let urlString = book.coverImageUrl, let url = URL(string: urlString) {
-                    AsyncImage(url: url) { phase in
-                        if let image = phase.image {
-                            Color.clear
-                                .overlay(
-                                    image
-                                        .resizable()
-                                        .scaledToFill()
-                                )
-                                .clipped()
-                        } else {
-                            ZStack {
-                                Color(uiColor: .secondarySystemBackground)
-                                ProgressView()
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    if let urlString = book.coverImageUrl, let url = URL(string: urlString) {
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image {
+                                image.resizable().scaledToFill()
+                            } else if phase.error != nil {
+                                placeholder
+                            } else {
+                                ZStack {
+                                    Color(uiColor: .secondarySystemBackground)
+                                    ProgressView()
+                                }
                             }
                         }
-                    }
-                } else {
-                    ZStack {
-                        Color(uiColor: .secondarySystemBackground)
-                        Image(systemName: "book.closed").foregroundStyle(.tertiary).font(.largeTitle)
+                    } else {
+                        placeholder
                     }
                 }
-            }
-            .frame(height: 180)
-            .frame(maxWidth: .infinity)
-            
+                .clipped()
+                .accessibilityHidden(true)
+
             // --- Details & Button Area ---
-            VStack(alignment: .leading, spacing: 6) {
-                // Title
+            VStack(alignment: .leading, spacing: 4) {
                 Text(book.title)
                     .font(.headline)
-                    .lineLimit(1)
-                
-                // Recipe Count
+                    .lineLimit(2, reservesSpace: true)
+
                 if let count = book.recipeCount {
                     Text("\(count) Recipes")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                
-                HStack(alignment: .center) {
-                    Spacer()
-                    BookActionButton(action: action, onTap: onAction)
-                }
-                .padding(.top, 4)
+
+                BookActionButton(action: action, onTap: onAction)
+                    .padding(.top, 6)
             }
             .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         // --- CARD STYLING ---
         .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.primary.opacity(0.1), lineWidth: 1) // Subtle border
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.2), radius: 8, x: 0, y: 4) // Drop shadow
-        .contentShape(Rectangle()) // Ensures the whole card is tappable
+        .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 4)
+        .contentShape(Rectangle())
+    }
+
+    private var placeholder: some View {
+        ZStack {
+            Color(uiColor: .secondarySystemBackground)
+            Image(systemName: "book.closed").foregroundStyle(.tertiary).font(.largeTitle)
+        }
     }
 }
 

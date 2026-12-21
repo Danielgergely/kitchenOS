@@ -81,6 +81,7 @@ struct ContentView: View {
             #if DEBUG
             SampleData.seedIfRequested(in: modelContext)
             if let item = SampleData.initialItem { selectedItem = item }
+            if UserDefaults.standard.bool(forKey: "debugSettings") { showSettings = true }
             #endif
             syncMorePath()
         }
@@ -225,7 +226,7 @@ struct ContentView: View {
                     case .shopping:
                         ShoppingListView()
                     case .store:
-                        RecipeStoreView()
+                        NavigationStack { RecipeStoreView() }
                     case .pantry:
                         PantryView()
                     }
