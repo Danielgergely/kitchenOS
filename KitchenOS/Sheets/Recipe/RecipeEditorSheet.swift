@@ -36,6 +36,7 @@ struct RecipeEditorSheet: View {
     @State private var showCamera = false
     @State private var aiScanPhotoItem: PhotosPickerItem?
     @State private var isScanning = false
+    @State private var scanTask: Task<Void, Never>?
     @State private var scanError: String?
     
     // AI stuff
@@ -118,6 +119,15 @@ struct RecipeEditorSheet: View {
                         .disabled(isScanning)
                     }
                     .padding(.vertical, 4)
+
+                    if isScanning {
+                        HStack {
+                            ProgressView()
+                            Text("Importing recipe…").foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Cancel", role: .destructive) { scanTask?.cancel() }
+                        }
+                    }
                     
                     TextField("Recipe Title", text: $title)
                     TextField("Short Description", text: $summary)
@@ -310,6 +320,7 @@ struct RecipeEditorSheet: View {
             } message: {
                 Text("Paste the link to the recipe.")
             }
+            .onDisappear { scanTask?.cancel() }
             .alert("Import Failed", isPresented: Binding(
                 get: { scanError != nil },
                 set: { if !$0 { scanError = nil } }
@@ -450,10 +461,11 @@ struct RecipeEditorSheet: View {
         isScanning = true
         let tagNames = allTags.map { $0.name }
 
-        Task {
-            defer { isScanning = false }
+        scanTask = Task {
+            defer { isScanning = false; scanTask = nil }
             do {
                 let extracted = try await extract(tagNames)
+                try Task.checkCancellation()
 
                 var coverImageData: Data?
                 if downloadsCoverImage,
@@ -465,7 +477,7 @@ struct RecipeEditorSheet: View {
                 apply(RecipeMapper.extractedRecipeToRecipe(extracted, availableTags: allTags),
                       coverImageData: coverImageData)
             } catch {
-                print("AI Extraction Failed: \(error.localizedDescription)")
+                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return }
                 scanError = error.localizedDescription
             }
         }

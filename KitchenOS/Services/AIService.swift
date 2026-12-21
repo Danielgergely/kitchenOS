@@ -106,12 +106,31 @@ class AIService {
         }
     }
     
+    private static let maxPageBytes = 5_000_000
+
+    /// Decodes with the response's charset (or a <meta> charset), then UTF-8, then Windows-1252.
+    private static func decodeHTML(_ data: Data, response: HTTPURLResponse) -> String? {
+        var encoding: String.Encoding?
+        if let name = response.textEncodingName {
+            let cf = CFStringConvertIANACharSetNameToEncoding(name as CFString)
+            if cf != kCFStringEncodingInvalidId {
+                encoding = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
+            }
+        }
+        if let encoding, let text = String(data: data, encoding: encoding) { return text }
+        return String(data: data, encoding: .utf8)
+            ?? String(data: data, encoding: .windowsCP1252)
+            ?? String(data: data, encoding: .isoLatin1)
+    }
+
     func extractRecipeFromURL(from url: URL, availableTags: [String] = []) async throws -> ExtractedRecipe {
         let tagList = availableTags.isEmpty ? "None available" : availableTags.joined(
             separator: ", "
         )
         // Fetch raw HTML
-        let (data, response) = try await URLSession.shared.data(from: url)
+        var pageRequest = URLRequest(url: url)
+        pageRequest.timeoutInterval = 20
+        let (stream, response) = try await URLSession.shared.bytes(for: pageRequest)
         
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             throw NSError(
@@ -121,7 +140,19 @@ class AIService {
             )
         }
         
-        guard let htmlContent = String(data: data, encoding: .utf8) else {
+        var data = Data()
+        for try await byte in stream {
+            data.append(byte)
+            if data.count > Self.maxPageBytes {
+                throw NSError(
+                    domain: "AI Service",
+                    code: -6,
+                    userInfo: [NSLocalizedDescriptionKey: "That page is too large to import."]
+                )
+            }
+        }
+
+        guard let htmlContent = Self.decodeHTML(data, response: httpResponse) else {
             throw NSError(
                 domain: "AI Service",
                 code: -3,
@@ -231,6 +262,7 @@ class AIService {
                 print("📱 Extracting with Apple's on-device model")
                 return try await OnDeviceModel.extractRecipe(fromText: text, availableTags: availableTags)
             } catch {
+                try Task.checkCancellation()
                 print("⚠️ On-device model failed: \(error.localizedDescription) — trying the next option.")
             }
         }
@@ -238,6 +270,7 @@ class AIService {
             do {
                 return try await viaMac()
             } catch {
+                try Task.checkCancellation()
                 print("⚠️ Mac extraction failed: \(error.localizedDescription) — falling back to rules.")
             }
         }
@@ -442,6 +475,7 @@ class AIService {
             do {
                 data = try await OllamaClient.fromSettings().chatJSON(prompt: prompt, schema: schema)
             } catch {
+                try Task.checkCancellation()
                 print("⚠️ Mac recommendations failed: \(error.localizedDescription) — falling back to rules.")
                 return ruleBasedPicks()
             }
