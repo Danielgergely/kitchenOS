@@ -104,9 +104,9 @@ final class SharedPlanService {
                 let typeRaw  = rec["mealType"] as? String ?? MealType.dinner.rawValue
                 let mealType = MealType(rawValue: typeRaw) ?? .dinner
                 let snapData = rec["recipeData"] as? Data
-                let imageData = snapData.flatMap {
-                    (try? JSONDecoder().decode(TransferRecipe.self, from: $0))?.imageData
-                }
+                // Records written before the thumbnail field still carry the full image in the snapshot.
+                let imageData = rec["thumbnail"] as? Data
+                    ?? TransferRecipe.decode(from: snapData)?.imageData
                 return SharedMealEntry(
                     id: rec.recordID.recordName,
                     date: date,
@@ -135,19 +135,19 @@ final class SharedPlanService {
             record["mealType"] = mealType.rawValue as CKRecordValue
             record["notes"]    = notes as CKRecordValue
             if let t = title, !t.isEmpty { record["title"] = t as CKRecordValue }
-            if let data = recipeData      { record["recipeData"] = data as CKRecordValue }
+            let payload = SharedMealPayload.prepare(recipeData: recipeData)
+            if let data = payload.snapshot  { record["recipeData"] = data as CKRecordValue }
+            if let thumb = payload.thumbnail { record["thumbnail"] = thumb as CKRecordValue }
 
             let saved = try await database.save(record)
-            let imageData = recipeData.flatMap {
-                (try? JSONDecoder().decode(TransferRecipe.self, from: $0))?.imageData
-            }
+            let imageData = payload.thumbnail
             meals.append(SharedMealEntry(
                 id: saved.recordID.recordName,
                 date: Calendar.current.startOfDay(for: date),
                 mealType: mealType,
                 recipeTitle: title,
                 notes: notes,
-                sharedRecipeData: recipeData,
+                sharedRecipeData: payload.snapshot,
                 imageData: imageData
             ))
         } catch {
