@@ -15,7 +15,7 @@ struct RecordDeduplicatorTests {
 
     init() throws {
         container = try ModelContainer(
-            for: Schema(versionedSchema: SchemaV1.self),
+            for: Schema(versionedSchema: CurrentSchema.self),
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         context = ModelContext(container)

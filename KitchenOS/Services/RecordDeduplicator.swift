@@ -127,6 +127,7 @@ enum RecordDeduplicator {
                        mealContent(kept) == mealContent(meal) {
                         // Same meal planned on both copies: keep one, carry over what only the other has.
                         if kept.ratingGiven == nil { kept.ratingGiven = meal.ratingGiven }
+                        if kept.cookedAt == nil { kept.cookedAt = meal.cookedAt }
                         if kept.notes.isEmpty { kept.notes = meal.notes }
                         context.delete(meal)
                     } else {

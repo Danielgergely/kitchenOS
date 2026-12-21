@@ -28,6 +28,9 @@ final class PlannedMeal {
     // display recipe details even if they don't own that recipe in their library
     var sharedRecipeData: Data?
 
+    /// Set by "Cooked": the pantry was deducted for this meal, so it never deducts twice.
+    var cookedAt: Date?
+
     var displayTitle: String {
         if let recipeTitle = recipe?.title { return recipeTitle }
         if let customTitle = title, !customTitle.isEmpty { return customTitle }

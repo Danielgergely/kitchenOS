@@ -34,7 +34,7 @@ struct KitchenOSApp: App {
 /// Opens the library store. Never falls back to an empty in-memory store outside tests:
 /// a failure shows `StoreErrorView` instead of an app that looks like all data is gone.
 private func makeModelContainer() -> Result<ModelContainer, Error> {
-    let schema = Schema(versionedSchema: SchemaV1.self)
+    let schema = Schema(versionedSchema: CurrentSchema.self)
     // Skip CloudKit while running tests — the test host has no iCloud account,
     // and creating a CloudKit-backed store there crashes before tests can run.
     let env = ProcessInfo.processInfo.environment
