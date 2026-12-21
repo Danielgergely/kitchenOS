@@ -3,8 +3,8 @@
 //  KitchenOS
 //
 //  The one safety check every recommendation passes through (rules, on-device,
-//  Ollama, Gemini). Matches whole ingredient words, not substrings, so "egg"
-//  does not hit "eggplant", and expands allergen families ("nuts" -> almond...).
+//  Ollama, Gemini). Matches whole ingredient words, so "egg" does not hit
+//  "eggplant"; per family also DE/FR compound stems, safe phrases and "-free" words.
 //  Keto and paleo are not enforced: they depend on amounts, not ingredients.
 //
 
@@ -31,9 +31,10 @@ enum DietaryFilter {
         dislikes: [String],
         diet: DietaryPreference
     ) -> Bool {
-        let banned = bannedTerms(allergies: allergies, dislikes: dislikes, diet: diet)
-        if banned.isEmpty { return true }
-        return !(ingredientNames + [title]).contains { containsAny(of: banned, in: tokens($0)) }
+        let rules = rules(allergies: allergies, dislikes: dislikes, diet: diet)
+        if rules.isEmpty { return true }
+        let texts = (ingredientNames + [title]).map(Text.init)
+        return !texts.contains { text in rules.contains { $0.matches(text) } }
     }
 
     static func safeRecipes(_ recipes: [Recipe], preferences: UserPreferences) -> [Recipe] {
@@ -52,102 +53,255 @@ enum DietaryFilter {
 
     // MARK: - Matching
 
-    /// Banned terms as token sequences ("wheat flour" -> ["wheat", "flour"]).
-    private static func bannedTerms(allergies: [String], dislikes: [String], diet: DietaryPreference) -> [[String]] {
-        var phrases: [String] = []
-        for entry in allergies + dislikes {
+    /// One ingredient name or title: raw lower-case words (for DE/FR compounds) and
+    /// normalized tokens (plural, translation) via IngredientNormalizer.
+    private struct Text {
+        let words: [String]
+        let tokens: [String]
+        /// Normalized tokens of each raw word.
+        let tokensOfWord: [[String]]
+
+        init(_ raw: String) {
+            words = DietaryFilter.words(raw)
+            tokensOfWord = words.map { IngredientNormalizer.canonicalKey($0).split(separator: " ").map(String.init) }
+            tokens = tokensOfWord.flatMap { $0 }
+        }
+    }
+
+    /// An allergen family, or a single disliked word. Safety first: when in doubt it matches.
+    private struct Rule {
+        /// Whole-word phrases, matched on normalized tokens.
+        let terms: [String]
+        /// Matched inside raw words, for compounds ("Weizenmehl", "Schlagsahne").
+        let stems: [String]
+        /// Raw words that match only on their own ("ei", "eis").
+        let wholeWords: Set<String>
+        /// Raw words a stem hits that aren't the allergen ("eisbergsalat", "kokosmilch").
+        let exceptions: Set<String>
+        /// Phrases whose term isn't this allergen ("coconut milk", "rice flour").
+        let safePhrases: [String]
+        /// "<word>-free" rules this family out ("dairy-free cheese"); any other "-free" doesn't.
+        var freeWords: Set<String>
+
+        private let termTokens: [[String]]
+        private let safe: [[String]]
+        private let singleTerms: Set<String>
+
+        init(terms: [String], stems: [String] = [], wholeWords: Set<String> = [], exceptions: Set<String> = [],
+             safePhrases: [String] = [], freeWords: Set<String> = []) {
+            self.terms = terms; self.stems = stems; self.wholeWords = wholeWords; self.exceptions = exceptions
+            self.safePhrases = safePhrases; self.freeWords = freeWords
+            termTokens = terms.map(DietaryFilter.tokens).filter { !$0.isEmpty }
+            safe = safePhrases.map(DietaryFilter.tokens).filter { !$0.isEmpty }
+            singleTerms = Set(termTokens.filter { $0.count == 1 }.map { $0[0] })
+        }
+
+        func matches(_ text: Text) -> Bool {
+            let words = text.tokens
+            for term in termTokens where term.count <= words.count {
+                for start in 0...(words.count - term.count) where Array(words[start..<start + term.count]) == term {
+                    if isNegated(start: start, length: term.count, in: words) { continue }
+                    if safe.contains(where: { covers($0, start: start, length: term.count, in: words) }) { continue }
+                    return true
+                }
+            }
+            for (index, word) in text.words.enumerated() where !exceptions.contains(word) {
+                // Words the token pass already judged (incl. "-free" and safe phrases) stay judged.
+                if text.tokensOfWord[index].contains(where: singleTerms.contains) { continue }
+                if wholeWords.contains(word) || stems.contains(where: word.contains) { return true }
+            }
+            return false
+        }
+
+        private func isNegated(start: Int, length: Int, in words: [String]) -> Bool {
+            let end = start + length
+            if end < words.count, words[end] == "free" { return true }
+            return start >= 2 && words[start - 1] == "free" && freeWords.contains(words[start - 2])
+        }
+
+        private func covers(_ phrase: [String], start: Int, length: Int, in words: [String]) -> Bool {
+            guard phrase.count <= words.count else { return false }
+            let lowest = max(0, start + length - phrase.count)
+            let highest = min(start, words.count - phrase.count)
+            guard lowest <= highest else { return false }
+            return (lowest...highest).contains { Array(words[$0..<$0 + phrase.count]) == phrase }
+        }
+    }
+
+    private static func rules(allergies: [String], dislikes: [String], diet: DietaryPreference) -> [Rule] {
+        var rules: [Rule] = []
+        for entry in allergies {
             let key = phraseKey(entry)
             if key.isEmpty { continue }
-            phrases.append(key)
-            phrases.append(contentsOf: families[key] ?? [])
+            if let family = families[key] ?? families[words(entry).joined(separator: " ")] {
+                rules += family
+            } else {
+                // Unknown allergen: also catch it inside compounds ("Sellerie" → "Knollensellerie").
+                let raw = words(entry).joined(separator: " ")
+                rules.append(Rule(terms: [key], stems: raw.count >= 4 && !raw.contains(" ") ? [raw] : [],
+                                  freeWords: Set(tokens(key).suffix(1))))
+            }
+        }
+        for entry in dislikes {
+            let key = phraseKey(entry)
+            if key.isEmpty { continue }
+            rules += families[key] ?? [Rule(terms: [key])]
         }
         switch diet {
-        case .vegan: phrases += meat + fish + shellfish + dairy + eggs + ["honey", "gelatin"]
-        case .vegetarian: phrases += meat + fish + shellfish + ["gelatin"]
-        case .pescatarian: phrases += meat + ["gelatin"]
+        case .vegan: rules += [meat, fish, shellfish, dairy, eggs, Rule(terms: ["honey", "gelatin", "gelatine"], stems: ["gelatine", "honig"])]
+        case .vegetarian: rules += [meat, fish, shellfish, Rule(terms: ["gelatin", "gelatine"], stems: ["gelatine"])]
+        case .pescatarian: rules += [meat, Rule(terms: ["gelatin", "gelatine"], stems: ["gelatine"])]
         case .none, .keto, .paleo: break
         }
-        return Set(phrases).map { tokens($0) }.filter { !$0.isEmpty }
+        return rules
     }
 
     private static func phraseKey(_ raw: String) -> String {
         tokens(raw).joined(separator: " ")
     }
 
-    private static func containsAny(of banned: [[String]], in words: [String]) -> Bool {
-        for term in banned where term.count <= words.count {
-            for start in 0...(words.count - term.count) where Array(words[start..<start + term.count]) == term {
-                let before = start > 0 ? words[start - 1] : nil
-                let after = start + term.count < words.count ? words[start + term.count] : nil
-                // "dairy-free", "coconut milk", "almond butter" are not the allergen.
-                if after == "free" { continue }
-                if let before, before == "free" || notTheAllergen.contains(before) { continue }
-                return true
-            }
-        }
-        return false
-    }
-
-    /// Lowercased words, each normalized (plural, translation) via IngredientNormalizer.
-    private static func tokens(_ raw: String) -> [String] {
-        let words = raw.lowercased()
+    private static func words(_ raw: String) -> [String] {
+        raw.lowercased()
+            .replacingOccurrences(of: "œ", with: "oe")
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }
-        return words.map { IngredientNormalizer.canonicalKey($0) }
+    }
+
+    private static func tokens(_ raw: String) -> [String] {
+        words(raw).map { IngredientNormalizer.canonicalKey($0) }
             .flatMap { $0.split(separator: " ").map(String.init) }
     }
 
-    // MARK: - Word lists (EN, with common DE/FR)
+    // MARK: - Families (EN, with common DE/FR)
 
-    private static let notTheAllergen: Set<String> = [
-        "coconut", "almond", "soy", "soya", "oat", "rice", "peanut", "cocoa", "shea", "cashew",
-        "corn", "chickpea", "potato", "tapioca", "buckwheat", "cassava", "hazelnut", "vegan", "plant"
-    ]
+    private static let meat = Rule(
+        terms: ["meat", "chicken", "beef", "pork", "lamb", "veal", "turkey", "duck", "goose", "rabbit",
+                "venison", "mutton", "bacon", "ham", "sausage", "salami", "prosciutto", "pancetta",
+                "chorizo", "steak", "mince", "lard", "fleisch", "huhn", "hähnchen", "poulet", "rindfleisch",
+                "schwein", "schweinefleisch", "speck", "schinken", "wurst", "boeuf", "porc", "jambon", "viande", "agneau"],
+        stems: ["fleisch", "wurst", "schinken", "speck", "hähnchen", "hühner", "poulet", "schwein", "rinder",
+                "lamm", "kalbs", "salami", "chorizo", "bacon", "boeuf", "jambon", "viande", "lardon", "saucisse"])
 
-    private static let meat = [
-        "meat", "chicken", "beef", "pork", "lamb", "veal", "turkey", "duck", "goose", "rabbit",
-        "venison", "mutton", "bacon", "ham", "sausage", "salami", "prosciutto", "pancetta",
-        "chorizo", "steak", "mince", "lard", "fleisch", "huhn", "hähnchen", "poulet", "rindfleisch", "schwein", "schweinefleisch", "speck", "schinken", "wurst", "boeuf",
-        "porc", "jambon", "viande", "agneau"
-    ]
-    private static let fish = [
-        "fish", "salmon", "tuna", "cod", "trout", "anchovy", "sardine", "mackerel", "herring",
-        "tilapia", "haddock", "fisch", "lachs", "thunfisch", "poisson", "saumon", "thon"
-    ]
-    private static let shellfish = [
-        "shellfish", "shrimp", "prawn", "crab", "lobster", "mussel", "clam", "oyster", "scallop",
-        "squid", "calamari", "crayfish", "garnele", "krabbe", "muschel", "tintenfisch", "crevette"
-    ]
-    private static let dairy = [
-        "milk", "cream", "butter", "cheese", "yogurt", "yoghurt", "buttermilk", "whey", "casein",
-        "ghee", "curd", "kefir", "mozzarella", "parmesan", "cheddar", "feta", "ricotta",
-        "mascarpone", "gouda", "brie", "halloumi", "quark", "sahne", "rahm", "joghurt", "crème",
-        "creme", "beurre", "fromage"
-    ]
-    private static let eggs = ["egg", "mayonnaise"]
-    private static let treeNuts = [
-        "nut", "almond", "hazelnut", "walnut", "cashew", "pecan", "pistachio", "macadamia",
-        "brazil nut", "pine nut", "chestnut", "marzipan", "praline", "nuss", "mandel",
-        "haselnuss", "walnuss", "noix", "amande", "noisette"
-    ]
-    private static let peanuts = ["peanut", "groundnut", "erdnuss", "arachide", "cacahuète"]
-    private static let gluten = [
-        "gluten", "wheat", "flour", "pasta", "bread", "couscous", "barley", "rye", "spelt",
-        "semolina", "bulgur", "noodle", "breadcrumb", "panko", "seitan", "farro", "malt",
-        "spaghetti", "penne", "macaroni", "lasagne", "lasagna", "cracker", "weizen", "gerste",
-        "roggen", "dinkel", "brot", "blé", "pain"
-    ]
+    private static let fish = Rule(
+        terms: ["fish", "salmon", "tuna", "cod", "trout", "anchovy", "sardine", "mackerel", "herring",
+                "tilapia", "haddock", "fisch", "lachs", "thunfisch", "poisson", "saumon", "thon"],
+        stems: ["fisch", "lachs", "forelle", "kabeljau", "dorsch", "sardelle", "sardine", "hering", "makrele",
+                "saumon", "poisson", "anchois", "thon"],
+        freeWords: ["fish"])
 
-    /// Allergen family keyed by the normalized word the user typed.
-    private static let soy = ["soy", "soya", "tofu", "tempeh", "edamame", "miso"]
+    private static let shellfish = Rule(
+        terms: ["shellfish", "shrimp", "prawn", "crab", "lobster", "mussel", "clam", "oyster", "scallop",
+                "squid", "calamari", "crayfish", "garnele", "krabbe", "muschel", "tintenfisch", "crevette"],
+        stems: ["garnele", "krabbe", "muschel", "hummer", "languste", "scampi", "krevette", "crevette",
+                "tintenfisch", "calamar", "shrimp", "prawn", "homard", "moule", "huître", "auster"],
+        freeWords: ["shellfish"])
 
-    /// Allergen family keyed by the normalized (singular) word the user typed.
-    private static let families: [String: [String]] = [
-        "nut": treeNuts + peanuts, "tree nut": treeNuts, "peanut": peanuts,
-        "dairy": dairy, "lactose": dairy, "milk": dairy,
-        "gluten": gluten,
-        "wheat": ["wheat", "flour", "semolina", "spelt", "couscous", "bulgur", "pasta", "bread"],
-        "shellfish": shellfish, "seafood": shellfish + fish, "fish": fish,
-        "egg": eggs, "soy": soy, "soya": soy, "sesame": ["sesame", "tahini"]
-    ]
+    private static let dairy = Rule(
+        terms: ["dairy", "milk", "cream", "butter", "cheese", "yogurt", "yoghurt", "buttermilk", "whey", "casein",
+                "ghee", "curd", "kefir", "mozzarella", "parmesan", "cheddar", "feta", "ricotta", "lactose",
+                "mascarpone", "gouda", "brie", "halloumi", "quark", "sahne", "rahm", "joghurt", "crème",
+                "creme", "beurre", "fromage", "lait", "yaourt", "ice cream", "gelato"],
+        stems: ["milch", "sahne", "rahm", "käse", "kaese", "butter", "joghurt", "jogurt", "yoghurt", "quark",
+                "molke", "schmand", "lait", "fromage", "beurre", "crème", "creme", "yaourt", "eiscreme",
+                "speiseeis", "vanilleeis", "schokoladeneis", "erdbeereis", "mozzarella", "parmesan", "ricotta",
+                "mascarpone"],
+        wholeWords: ["eis", "glace"],
+        exceptions: ["kokosmilch", "mandelmilch", "hafermilch", "sojamilch", "reismilch", "cashewmilch",
+                     "haselnussmilch", "erdnussbutter", "mandelbutter", "kakaobutter", "sheabutter", "kokossahne",
+                     "sojasahne", "hafersahne", "sojajoghurt", "kokosjoghurt", "butternut", "butternusskürbis",
+                     "cremefine"],
+        safePhrases: ["coconut milk", "coconut cream", "coconut yogurt", "coconut butter", "almond milk",
+                      "almond butter", "almond yogurt", "oat milk", "oat cream", "oat yogurt", "soy milk",
+                      "soya milk", "soy yogurt", "soy cream", "rice milk", "cashew milk", "cashew cream",
+                      "hazelnut milk", "peanut butter", "nut butter", "cocoa butter", "shea butter", "vegan butter",
+                      "vegan cheese", "plant milk", "plant based milk", "cream of tartar", "butternut squash",
+                      "lait de coco", "lait d amande", "lait de soja", "lait d avoine", "beurre de cacahuète",
+                      "beurre de cacahuete"],
+        freeWords: ["dairy", "milk"])
+
+    /// Lactose intolerance: lactose-free milk is fine, unlike for a milk allergy.
+    private static let lactose: Rule = {
+        var rule = dairy
+        rule.freeWords = ["dairy", "milk", "lactose"]
+        return rule
+    }()
+
+    private static let eggs = Rule(
+        terms: ["egg", "mayonnaise", "mayo", "meringue", "aioli", "oeuf"],
+        stems: ["eier", "eigelb", "eiweiß", "eiweiss", "eidotter", "eiklar", "rührei", "spiegelei", "hühnerei",
+                "wachtelei", "oeuf", "mayonnaise", "meringue"],
+        wholeWords: ["ei"],
+        freeWords: ["egg"])
+
+    private static let treeNuts = Rule(
+        terms: ["nut", "almond", "hazelnut", "walnut", "cashew", "pecan", "pistachio", "macadamia",
+                "brazil nut", "pine nut", "chestnut", "marzipan", "praline", "nuss", "mandel",
+                "haselnuss", "walnuss", "noix", "amande", "noisette", "nutella", "gianduja"],
+        stems: ["nuss", "nüss", "mandel", "pistazie", "pistazi", "cashew", "pekan", "macadamia", "marzipan",
+                "praline", "nougat", "noisette", "amande", "noix", "pinienkern", "maroni", "marron"],
+        exceptions: ["muskatnuss", "butternuss", "butternusskürbis"],
+        freeWords: ["nut"])
+
+    private static let peanuts = Rule(
+        terms: ["peanut", "groundnut", "erdnuss", "arachide", "cacahuète", "satay"],
+        stems: ["erdnuss", "erdnüss", "arachide", "cacahu", "peanut"],
+        freeWords: ["peanut"])
+
+    private static let wheatTerms = ["wheat", "flour", "semolina", "spelt", "couscous", "bulgur", "pasta", "bread",
+                                     "noodle", "breadcrumb", "panko", "seitan", "farro", "spaghetti", "penne",
+                                     "macaroni", "lasagne", "lasagna", "cracker", "weizen", "dinkel", "brot",
+                                     "blé", "pain", "farine", "tortilla", "pizza", "dough", "pastry", "biscuit",
+                                     "cake", "cookie", "croissant", "baguette"]
+    private static let wheatStems = ["weizen", "dinkel", "mehl", "nudel", "brot", "bröt", "grieß", "griess", "semmel",
+                                     "teigwaren", "zwieback", "teig", "kuchen", "keks", "farine", "blé", "semoule",
+                                     "épeautre", "pâtes", "spaghetti", "lasagne", "tortellini", "ravioli", "gnocchi",
+                                     "knödel", "spätzle", "couscous", "bulgur"]
+    private static let glutenFreeFlours = ["rice flour", "rice noodle", "rice pasta", "rice paper", "corn flour",
+                                           "corn pasta", "chickpea flour", "chickpea pasta", "lentil pasta",
+                                           "almond flour", "coconut flour", "tapioca flour", "cassava flour",
+                                           "potato flour", "quinoa pasta", "rice spaghetti", "glass noodle",
+                                           "farine de riz", "farine de maïs"]
+    private static let glutenFreeWords: Set<String> = ["reismehl", "maismehl", "maisstärke", "kartoffelmehl",
+                                                       "kartoffelstärke", "mandelmehl", "kokosmehl", "kichererbsenmehl",
+                                                       "reisnudel", "reisnudeln", "glasnudel", "glasnudeln", "reispapier"]
+
+    private static let wheat = Rule(terms: wheatTerms, stems: wheatStems, exceptions: glutenFreeWords,
+                                    safePhrases: glutenFreeFlours, freeWords: ["wheat", "gluten"])
+
+    private static let gluten = Rule(
+        terms: wheatTerms + ["gluten", "barley", "rye", "malt", "oat", "orge", "seigle", "gerste", "roggen"],
+        stems: wheatStems + ["gerste", "roggen", "malz", "hafer", "orge", "seigle", "avoine"],
+        exceptions: glutenFreeWords,
+        safePhrases: glutenFreeFlours,
+        freeWords: ["gluten"])
+
+    private static let soy = Rule(terms: ["soy", "soya", "tofu", "tempeh", "edamame", "miso"],
+                                  stems: ["soja", "tofu", "tempeh", "miso"], freeWords: ["soy", "soya"])
+
+    private static let sesame = Rule(terms: ["sesame", "tahini"], stems: ["sesam", "tahin"], freeWords: ["sesame"])
+
+    /// Families keyed by the normalized word the user typed (EN, or a raw DE/FR word).
+    private static let families: [String: [Rule]] = {
+        var result: [String: [Rule]] = [
+            "nut": [treeNuts, peanuts], "tree nut": [treeNuts], "peanut": [peanuts],
+            "dairy": [dairy], "milk": [dairy], "lactose": [lactose],
+            "gluten": [gluten], "wheat": [wheat],
+            "shellfish": [shellfish], "seafood": [shellfish, fish], "fish": [fish],
+            "egg": [eggs], "soy": [soy], "soya": [soy], "sesame": [sesame],
+        ]
+        let aliases: [String: String] = [
+            "nuss": "nut", "nüsse": "nut", "nusse": "nut", "noix": "nut", "fruits à coque": "nut",
+            "schalenfrüchte": "tree nut", "baumnuss": "tree nut", "baumnüsse": "tree nut",
+            "erdnuss": "peanut", "erdnüsse": "peanut", "arachide": "peanut", "cacahuète": "peanut",
+            "milch": "milk", "milchprodukte": "dairy", "lait": "milk", "laitier": "dairy",
+            "laktose": "lactose", "laktoseintoleranz": "lactose",
+            "weizen": "wheat", "blé": "wheat", "glutenunverträglichkeit": "gluten", "zöliakie": "gluten",
+            "ei": "egg", "eier": "egg", "oeuf": "egg", "oeufs": "egg",
+            "fisch": "fish", "poisson": "fish", "meeresfrüchte": "seafood", "schalentiere": "shellfish",
+            "krustentiere": "shellfish", "fruits de mer": "seafood", "crustacés": "shellfish",
+            "soja": "soy", "sesam": "sesame", "sésame": "sesame",
+        ]
+        for (alias, key) in aliases { result[alias] = result[key] }
+        return result
+    }()
 }

@@ -64,6 +64,94 @@ struct DietaryFilterTests {
         #expect(ok(["bacon"], diet: .keto))
     }
 
+    // MARK: Leaks (unsafe must be excluded; a safe recipe excluded is acceptable)
+
+    @Test(arguments: [
+        ("gluten-free almond flour", "nuts"),
+        ("sugar-free peanut butter", "peanut"),
+        ("sugar-free peanut butter", "nuts"),
+        ("dairy-free walnut pesto", "tree nuts"),
+        ("peanut-free almond butter", "nuts"),
+        ("nut-free peanut sauce", "nuts"),
+        ("egg-free mayo with milk", "dairy"),
+        ("wheat-free rye bread", "gluten"),
+        ("lactose-free milk", "dairy"),
+        ("potato bread", "gluten"),
+        ("vegan pasta", "gluten"),
+        ("corn bread", "gluten"),
+        ("oat cookies with wheat flour", "gluten"),
+        ("Erdnussbutter", "peanut"),
+        ("Erdnussbutter", "nuts"),
+        ("Erdnüsse", "peanut"),
+        ("Weizenmehl", "gluten"),
+        ("Dinkelmehl", "wheat"),
+        ("Vollkornbrot", "gluten"),
+        ("Eiernudeln", "gluten"),
+        ("Paniermehl", "gluten"),
+        ("Hartweizengrieß", "gluten"),
+        ("Vollmilch", "dairy"),
+        ("Schlagsahne", "dairy"),
+        ("Sahne", "lactose"),
+        ("Kräuterbutter", "dairy"),
+        ("Frischkäse", "milk"),
+        ("Sauerrahm", "dairy"),
+        ("Vanilleeis", "dairy"),
+        ("Eis", "dairy"),
+        ("Haselnüsse", "nuts"),
+        ("gemahlene Mandeln", "tree nuts"),
+        ("Walnusskerne", "nuts"),
+        ("Pistazien", "nuts"),
+        ("Ei", "egg"),
+        ("2 Eier", "egg"),
+        ("Eigelb", "egg"),
+        ("Rührei", "egg"),
+        ("Eiernudeln", "egg"),
+        ("crème fraîche", "dairy"),
+        ("beurre", "dairy"),
+        ("lait entier", "dairy"),
+        ("fromage râpé", "dairy"),
+        ("farine de blé", "gluten"),
+        ("jaune d'oeuf", "egg"),
+        ("Thunfisch", "fish"),
+        ("Garnelen", "shellfish"),
+        ("Sojasauce", "soy"),
+        ("Sesamöl", "sesame"),
+        ("Knollensellerie", "Sellerie"),
+    ])
+    func unsafeIsExcluded(ingredient: String, allergy: String) {
+        #expect(!ok([ingredient], allergies: [allergy]), "\(ingredient) passed a \(allergy) allergy")
+    }
+
+    @Test(arguments: [
+        ("Eisbergsalat", "egg"),
+        ("Reis", "dairy"),
+        ("Reismehl", "gluten"),
+        ("rice flour", "gluten"),
+        ("Kokosmilch", "dairy"),
+        ("Hafermilch", "dairy"),
+        ("almond milk", "dairy"),
+        ("peanut butter", "dairy"),
+        ("Erdnussbutter", "dairy"),
+        ("dairy-free cheese", "dairy"),
+        ("gluten-free pasta", "gluten"),
+        ("Muskatnuss", "nuts"),
+        ("nutmeg", "nuts"),
+        ("eggplant", "egg"),
+        ("Zwiebeln", "egg"),
+    ])
+    func safeStillPasses(ingredient: String, allergy: String) {
+        #expect(ok([ingredient], allergies: [allergy]), "\(ingredient) was excluded for \(allergy)")
+    }
+
+    @Test func dietsCatchGermanCompounds() {
+        #expect(!ok(["Hackfleisch"], diet: .vegetarian))
+        #expect(!ok(["Bratwurst"], diet: .vegetarian))
+        #expect(!ok(["Räucherlachs"], diet: .vegetarian))
+        #expect(!ok(["Vollmilch"], diet: .vegan))
+        #expect(!ok(["Eier"], diet: .vegan))
+        #expect(ok(["Hafermilch", "Tofu"], diet: .vegan))
+    }
+
     @Test func unsafeResultsAreDropped() throws {
         let container = try ModelContainer(for: Recipe.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
