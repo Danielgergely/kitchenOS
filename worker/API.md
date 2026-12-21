@@ -19,6 +19,7 @@ Every non-2xx response:
 | 402 | `purchase_required` | paid book without `signedTransaction` |
 | 403 | `purchase_invalid` | JWS fails verification, wrong product/app, refunded |
 | 404 | `not_found`, `book_file_missing` | |
+| 409 | `store_misconfigured` | paid book row without `storekit_id` |
 | 413 | `payload_too_large` | body over the endpoint's cap |
 | 429 | `quota_exceeded` | extra: `kind`, `plan`, `quota`, `used`, `resetsAt` (ISO, first day of next month UTC) |
 | 429 | `rate_limited` | more than 20 req/min per device (30/min per IP on attest/admin). extra: `retryAfter` (s) |

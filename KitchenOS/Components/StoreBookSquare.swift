@@ -8,9 +8,8 @@ import SwiftUI
 
 struct StoreBookSquare: View {
     let book: StoreRecipeBook
-    let isOwned: Bool
-    let isDownloading: Bool
-    let onDownload: () -> Void
+    let action: BookAction
+    let onAction: () -> Void
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -58,38 +57,9 @@ struct StoreBookSquare: View {
                         .foregroundStyle(.secondary)
                 }
                 
-                // Bottom Row: Price & Button
                 HStack(alignment: .center) {
-                    Text(book.price == 0 ? "Free" : "$\(book.price, specifier: "%.2f")")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.secondary)
-                    
                     Spacer()
-                    
-                    Button {
-                        onDownload()
-                    } label: {
-                        HStack(spacing: 4) {
-                            if isDownloading {
-                                ProgressView().controlSize(.small)
-                            } else if isOwned {
-                                Text("In Library")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(Color.green)
-                                Image(systemName: "checkmark")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(Color.green)
-                            } else {
-                                Text("GET").font(.caption.bold())
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                        .background(isOwned ? Color(uiColor: .tertiarySystemFill) : Color.blue.opacity(0.15))
-                        .foregroundStyle(isOwned ? Color.secondary : Color.blue)
-                        .clipShape(Capsule())
-                    }
-                    .disabled(isDownloading || isOwned || book.jsonDownloadUrl == nil)
+                    BookActionButton(action: action, onTap: onAction)
                 }
                 .padding(.top, 4)
             }

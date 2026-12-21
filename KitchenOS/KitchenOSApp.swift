@@ -24,6 +24,7 @@ struct KitchenOSApp: App {
             case .success(let container):
                 ContentView()
                     .modelContainer(container)
+                    .task { BookPurchaseStore.shared.start(container: container) }
             case .failure(let error):
                 StoreErrorView(error: error)
             }

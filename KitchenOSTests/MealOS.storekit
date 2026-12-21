@@ -1,0 +1,55 @@
+{
+  "identifier" : "5B0C1E44-7E0A-4C59-9C0B-8A1F2D6E3B71",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "3.0",
+      "familyShareable" : false,
+      "internalID" : "9E3A6F1B-2C4D-4E8F-A1B2-C3D4E5F60718",
+      "localizations" : [
+        {
+          "description" : "Sample paid recipe book for local testing",
+          "displayName" : "Pasta Night",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "book.pasta_night",
+      "referenceName" : "Pasta Night",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "5.0",
+      "familyShareable" : false,
+      "internalID" : "1F2E3D4C-5B6A-4798-8A7B-6C5D4E3F2A10",
+      "localizations" : [
+        {
+          "description" : "Sample paid recipe book for local testing",
+          "displayName" : "Sunday Baking",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "book.sunday_baking",
+      "referenceName" : "Sunday Baking",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "",
+    "_developerTeamID" : "",
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

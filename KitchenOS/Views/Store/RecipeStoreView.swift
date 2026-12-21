@@ -6,62 +6,70 @@
 //
 import SwiftUI
 import SwiftData
+import StoreKit
 
 struct RecipeStoreView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.purchase) private var purchase
     @Query private var existingBooks: [RecipeBook]
-    
+
+    private let store = BookPurchaseStore.shared
+
     @State private var availableBooks: [StoreRecipeBook] = []
     @State private var isLoading = true
-    @State private var errorMessage: String?
-    
-    @State private var downloadingBookId: UUID? = nil
-    @State private var showingSuccessToast = false
-    @State private var successMessage = ""
-    
-    @State private var pendingImport: TransferBackup? = nil
+    @State private var listingError: Error?
+
+    @State private var toastMessage: String?
+
+    @State private var pendingImport: (backup: TransferBackup, book: StoreRecipeBook)?
     @State private var showingOverwriteAlert = false
-    @State private var collidingBookName = ""
-    @State private var pendingStoreBookId: UUID? = nil
-    @State private var downloadError: String?
-    
+    @State private var errorAlert: (title: String, message: String)?
+
     let gridColumns = [GridItem(.adaptive(minimum: 240, maximum: 300), spacing: 20)]
-    
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 if isLoading {
-                    ProgressView("Loading Storefront...").padding(.top, 50)
-                } else if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red).padding(.top, 50)
+                    ProgressView().padding(.top, 50)
+                } else if let listingError {
+                    ContentUnavailableView {
+                        Label(BookPurchaseStore.isOffline(listingError) ? "You're Offline" : "Store Unavailable",
+                              systemImage: BookPurchaseStore.isOffline(listingError) ? "wifi.slash" : "exclamationmark.triangle")
+                    } description: {
+                        Text(BookPurchaseStore.isOffline(listingError) ? "The Recipe Store needs an internet connection." : listingError.localizedDescription)
+                    } actions: {
+                        Button("Try Again") { Task { await fetchBooks() } }
+                    }
+                    .padding(.top, 50)
                 } else {
                     VStack(alignment: .leading) {
                         Text("Featured Cookbooks")
                             .font(.title2.bold())
                             .padding(.horizontal)
                             .padding(.top, 10)
-                        
+
+                        if store.productsState == .offline {
+                            Label("You're offline. Prices and purchases need a connection.", systemImage: "wifi.slash")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal)
+                        }
+
                         storeGrid
                     }
                 }
             }
             .navigationTitle("Recipe Store")
             .background(Color(uiColor: .systemGroupedBackground))
+            .refreshable { await fetchBooks() }
             .navigationDestination(for: StoreRecipeBook.self) { book in
-                StoreBookDetailView(
-                    book: book,
-                    isOwned: isBookOwned(storeBookId: book.id),
-                    isDownloading: downloadingBookId == book.id
-                ) {
-                    handlePurchase(book: book)
-                }
+                StoreBookDetailView(book: book) { perform($0, on: book) }
             }
-            .task {
-                await fetchBooks()
-            }
+            .task { await fetchBooks() }
             .overlay(alignment: .top) {
-                if showingSuccessToast {
-                    Label(successMessage, systemImage: "checkmark.circle.fill")
+                if let toastMessage {
+                    Label(toastMessage, systemImage: "checkmark.circle.fill")
                         .font(.headline)
                         .foregroundStyle(.white)
                         .padding()
@@ -72,38 +80,34 @@ struct RecipeStoreView: View {
                         .padding(.top, 16)
                 }
             }
-            .alert("Book Already Exists", isPresented: $showingOverwriteAlert) {
+            .alert("Book Already Exists", isPresented: $showingOverwriteAlert, presenting: pendingImport) { pending in
                 Button("Overwrite", role: .destructive) {
-                    if let backup = pendingImport {
-                        importAndLink(backup, storeBookId: pendingStoreBookId, title: collidingBookName, overwrite: true)
-                        pendingImport = nil
-                    }
+                    finishImport(pending.backup, book: pending.book, overwrite: true)
+                }
+                Button("Keep Both") {
+                    finishImport(pending.backup, book: pending.book, overwrite: false)
                 }
                 Button("Cancel", role: .cancel) { pendingImport = nil }
-            } message: {
-                Text("You already have '\(collidingBookName)' in your library. Do you want to overwrite it and replace all its recipes?")
+            } message: { pending in
+                Text("'\(pending.book.title)' is already in your library. Overwrite replaces its recipes.")
             }
-            .alert("Download Failed", isPresented: Binding(get: { downloadError != nil }, set: { if !$0 { downloadError = nil } })) {
+            .alert(errorAlert?.title ?? "", isPresented: Binding(get: { errorAlert != nil }, set: { if !$0 { errorAlert = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(downloadError ?? "")
+                Text(errorAlert?.message ?? "")
             }
         }
     }
-    
+
     // MARK: - Extracted Views
-    
+
     @ViewBuilder
     private var storeGrid: some View {
         LazyVGrid(columns: gridColumns, spacing: 24) {
             ForEach(availableBooks, id: \.id) { book in
                 NavigationLink(value: book) {
-                    StoreBookSquare(
-                        book: book,
-                        isOwned: isBookOwned(storeBookId: book.id),
-                        isDownloading: downloadingBookId == book.id
-                    ) {
-                        handlePurchase(book: book)
+                    StoreBookSquare(book: book, action: action(for: book)) {
+                        perform(action(for: book), on: book)
                     }
                 }
                 .buttonStyle(.plain)
@@ -111,95 +115,92 @@ struct RecipeStoreView: View {
         }
         .padding()
     }
-    
+
     // MARK: - Functions
-    
-    private func triggerSuccessAnimation(for title: String) {
-        successMessage = "\(title) Downloaded!"
-        withAnimation(.spring()) {
-            showingSuccessToast = true
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            withAnimation(.easeInOut) {
-                showingSuccessToast = false
-            }
-        }
+
+    private func action(for book: StoreRecipeBook) -> BookAction {
+        store.action(for: book, isInLibrary: isInLibrary(book))
     }
-    
+
+    private func isInLibrary(_ book: StoreRecipeBook) -> Bool {
+        existingBooks.contains { $0.storefrontId == book.id }
+    }
+
     private func fetchBooks() async {
         do {
             availableBooks = try await RecipeStoreService.shared.fetchAvailableBooks()
+            listingError = nil
             isLoading = false
+            if store.importer == nil { store.importer = SwiftDataBookImporter(context: modelContext) }
+            await store.catalogDidLoad(availableBooks)
         } catch {
-            errorMessage = error.localizedDescription
+            if availableBooks.isEmpty { listingError = error }
             isLoading = false
-        }
-    }
-    
-    private func handlePurchase(book: StoreRecipeBook) {
-        if book.price > 0 {
-            print("💰 Simulating purchase for \(book.storekitId ?? "Unknown ID")")
-        }
-        downloadAndImport(book: book)
-    }
-    
-    private func downloadAndImport(book: StoreRecipeBook) {
-        guard let rawUrlString = book.jsonDownloadUrl else { return }
-        let cleanedUrl = rawUrlString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: cleanedUrl) else { return }
-        
-        downloadingBookId = book.id
-        
-        Task {
-            do {
-                let (data, _) = try await URLSession.shared.data(from: url)
-                let backup = try JSONDecoder().decode(TransferBackup.self, from: data)
-                
-                await MainActor.run {
-                    downloadingBookId = nil
-                    
-                    if let incomingBook = backup.books.first {
-                        // Check if we already own it via ID, or if there's a title collision with an unlinked book
-                        let alreadyOwned = isBookOwned(storeBookId: book.id)
-                        let titleCollision = existingBooks.contains(where: { $0.title == incomingBook.title && $0.storefrontId == nil })
-                        
-                        if alreadyOwned || titleCollision {
-                            self.collidingBookName = incomingBook.title
-                            self.pendingImport = backup
-                            self.pendingStoreBookId = book.id
-                            self.showingOverwriteAlert = true
-                        } else {
-                            importAndLink(backup, storeBookId: book.id, title: book.title, overwrite: false)
-                        }
-                    }
-                }
-            } catch {
-                await MainActor.run {
-                    downloadError = error.localizedDescription
-                    downloadingBookId = nil
-                }
-            }
-        }
-    }
-    
-    /// Imports the backup, then links the imported book to its storefront id (found by the book's own id, not its title).
-    private func importAndLink(_ backup: TransferBackup, storeBookId: UUID?, title: String, overwrite: Bool) {
-        do {
-            try DataExchangeService.executeImport(backup: backup, context: modelContext, overwrite: overwrite)
-            if let storeBookId, let bookId = backup.books.first?.id {
-                let descriptor = FetchDescriptor<RecipeBook>(predicate: #Predicate { $0.id == bookId })
-                if let imported = try modelContext.fetch(descriptor).first {
-                    imported.storefrontId = storeBookId
-                    try modelContext.save()
-                }
-            }
-            triggerSuccessAnimation(for: title)
-        } catch {
-            downloadError = error.localizedDescription
         }
     }
 
-    private func isBookOwned(storeBookId: UUID) -> Bool {
-        return existingBooks.contains(where: { $0.storefrontId == storeBookId })
+    private func perform(_ action: BookAction, on book: StoreRecipeBook) {
+        switch action {
+        case .buy: buy(book)
+        case .get, .download, .downloadAgain: download(book)
+        case .loading, .unavailable, .pending, .working: break
+        }
+    }
+
+    private func buy(_ book: StoreRecipeBook) {
+        Task {
+            do {
+                let result = try await store.buy(book) { product in try await purchase(product) }
+                if result == .purchased { showToast("\(book.title) Downloaded") }
+            } catch {
+                // Paid for, but not delivered: the transaction stays open and Download retries it.
+                let message = store.ownedProductIds.contains(book.productId ?? "")
+                    ? "The purchase went through but the book didn't download. Tap Download to try again."
+                    : message(for: error)
+                errorAlert = ("Purchase Failed", message)
+            }
+        }
+    }
+
+    private func download(_ book: StoreRecipeBook) {
+        Task {
+            do {
+                let backup = try await store.fetchBook(book)
+                let incomingTitle = backup.books.first?.title ?? book.title
+                let titleCollision = existingBooks.contains { $0.title == incomingTitle && $0.storefrontId == nil }
+                if isInLibrary(book) || titleCollision {
+                    pendingImport = (backup, book)
+                    showingOverwriteAlert = true
+                } else {
+                    finishImport(backup, book: book, overwrite: false)
+                }
+            } catch {
+                errorAlert = ("Download Failed", message(for: error))
+            }
+        }
+    }
+
+    private func finishImport(_ backup: TransferBackup, book: StoreRecipeBook, overwrite: Bool) {
+        pendingImport = nil
+        Task {
+            do {
+                try await store.importBook(backup, for: book, overwrite: overwrite)
+                showToast("\(book.title) Downloaded")
+            } catch {
+                errorAlert = ("Download Failed", error.localizedDescription)
+            }
+        }
+    }
+
+    private func message(for error: Error) -> String {
+        BookPurchaseStore.isOffline(error) ? "You're offline." : error.localizedDescription
+    }
+
+    private func showToast(_ message: String) {
+        withAnimation(.spring()) { toastMessage = message }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            withAnimation(.easeInOut) { toastMessage = nil }
+        }
     }
 }
