@@ -135,7 +135,6 @@ struct SettingsView: View {
                         cloudQuotaRows
                     }
                 }
-                .task { await loadCloudQuota() }
                 .onChange(of: ollamaServerURL) { connectionStatus = nil }
                 .onChange(of: ollamaModel) { connectionStatus = nil }
 
@@ -184,6 +183,7 @@ struct SettingsView: View {
                 #endif
             }
             .navigationTitle("Settings")
+            .task { await loadCloudQuota() }
             #if DEBUG
             .onAppear {
                 dummyAdminToggle = isAdminMode && KeychainStore.string(for: .adminToken) != nil

@@ -41,6 +41,7 @@ class AIService {
     }
 
     func extractRecipeFromImage(from image: UIImage, availableTags: [String] = []) async throws -> ExtractedRecipe {
+        cloudNotice = nil
         switch AIProvider.current {
         case .automatic:
             return try await extractOnDevice(image: image, availableTags: availableTags, allowsCloud: true)
@@ -72,6 +73,7 @@ class AIService {
     }
 
     func extractRecipeFromURL(from url: URL, availableTags: [String] = []) async throws -> ExtractedRecipe {
+        cloudNotice = nil
         // Fetch raw HTML
         var pageRequest = URLRequest(url: url)
         pageRequest.timeoutInterval = 20
@@ -149,6 +151,7 @@ class AIService {
 
     /// Plain text pasted in or read from a file — e.g. an Apple Notes recipe.
     func extractRecipeFromText(_ text: String, availableTags: [String] = []) async throws -> ExtractedRecipe {
+        cloudNotice = nil
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
             throw NSError(
@@ -408,6 +411,7 @@ class AIService {
     }
     
     func recommendFromLibrary(context: RecommendationContext, preferences: UserPreferences, upcomingMeals: [PlannedMeal], pastMeals: [PlannedMeal], availableRecipes allRecipes: [Recipe]) async throws -> [LibraryRecommendationResult] {
+        cloudNotice = nil
         // The model never sees recipes the user can't eat, and its picks are re-checked below.
         let availableRecipes = DietaryFilter.safeRecipes(allRecipes, preferences: preferences)
 

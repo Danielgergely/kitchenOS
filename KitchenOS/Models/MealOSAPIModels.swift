@@ -87,8 +87,11 @@ nonisolated enum MealOSAPIError: LocalizedError, Equatable {
         }
     }
 
+    /// Resets are midnight UTC; in the device's zone that would read as the day before west of UTC.
     static func resetFormat(_ date: Date) -> String {
-        date.formatted(.dateTime.day().month(.wide))
+        var style = Date.FormatStyle.dateTime.day().month(.wide)
+        style.timeZone = TimeZone(identifier: "UTC")!
+        return date.formatted(style)
     }
 }
 
