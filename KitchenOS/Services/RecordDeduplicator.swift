@@ -3,10 +3,10 @@
 //  KitchenOS
 //
 //  CloudKit sync can produce two `Day` rows for the same date (each device created
-//  one offline) or two `UserPreferences` rows. Every device must pick the same
-//  survivor, or each deletes the other's copy, so the order below uses only synced
-//  content — never persistentModelID, which differs per device. Exact ties are left
-//  alone; lookups then read the same canonical record everywhere.
+//  one offline) or two `UserPreferences` rows. Merging only moves and copies: a Day
+//  is never deleted (its cascade would take meals still syncing onto it), and a twin
+//  meal is deleted only when the survivor is fixed by the days' timestamps alone,
+//  since meal counts differ between devices while CloudKit is still importing.
 //
 import Foundation
 import SwiftData
@@ -121,27 +121,37 @@ enum RecordDeduplicator {
         for group in groups.values where group.count > 1 {
             let sorted = group.sorted(by: dayPrecedes)
             let survivor = sorted[0]
-            for loser in sorted.dropFirst() where dayPrecedes(survivor, loser) {
+            for loser in sorted.dropFirst() where !(loser.plannedMeals ?? []).isEmpty {
+                // Equal timestamps: the survivor can differ per device, so only move.
+                let survivorIsFixed = survivor.date < loser.date
                 for meal in loser.plannedMeals ?? [] {
-                    if let kept = survivor.meal(for: meal.type),
-                       mealContent(kept) == mealContent(meal) {
-                        // Same meal planned on both copies: keep one, carry over what only the other has.
-                        if kept.ratingGiven == nil { kept.ratingGiven = meal.ratingGiven }
-                        if kept.cookedAt == nil { kept.cookedAt = meal.cookedAt }
-                        if !kept.makesExtra { kept.makesExtra = meal.makesExtra }
-                        if kept.notes.isEmpty { kept.notes = meal.notes }
-                        context.delete(meal)
-                    } else {
-                        // Different meals in the same slot stay; `Day.meal(for:)` shows the first.
-                        meal.day = survivor
+                    if let kept = survivor.plannedMeals?.first(where: {
+                        $0 !== meal && mealContent($0) == mealContent(meal)
+                    }) {
+                        carryOver(from: meal, to: kept)
+                        if survivorIsFixed {
+                            context.delete(meal)
+                            changed = true
+                            continue
+                        }
+                        carryOver(from: kept, to: meal)
                     }
+                    // Different meals in the same slot stay; `Day.meal(for:)` shows the same one everywhere.
+                    meal.day = survivor
+                    changed = true
                 }
                 loser.plannedMeals = []
-                context.delete(loser)
-                changed = true
             }
         }
         return changed
+    }
+
+    /// Fills what only `source` has, so whichever twin a device keeps loses nothing.
+    private static func carryOver(from source: PlannedMeal, to target: PlannedMeal) {
+        if target.ratingGiven == nil { target.ratingGiven = source.ratingGiven }
+        if target.cookedAt == nil { target.cookedAt = source.cookedAt }
+        if !target.makesExtra { target.makesExtra = source.makesExtra }
+        if target.notes.isEmpty { target.notes = source.notes }
     }
 
     private static func mealContent(_ meal: PlannedMeal) -> String {
@@ -149,17 +159,17 @@ enum RecordDeduplicator {
             .joined(separator: "\u{1F}")
     }
 
+    /// Copies every allergy and dislike onto every copy; never deletes, so two devices
+    /// picking different survivors can't each remove the other's copy.
     static func mergePreferences(_ all: [UserPreferences], in context: ModelContext) -> Bool {
         guard all.count > 1 else { return false }
-        let sorted = all.sorted(by: prefsPrecedes)
-        let survivor = sorted[0]
+        let allergies = all.reduce([String]()) { union($0, $1.allergies) }
+        let dislikes = all.reduce([String]()) { union($0, $1.dislikedIngredients) }
         var changed = false
-        for loser in sorted.dropFirst() where prefsPrecedes(survivor, loser) {
-            // Never drop an allergy or dislike that was only recorded on the other copy.
-            survivor.allergies = union(survivor.allergies, loser.allergies)
-            survivor.dislikedIngredients = union(survivor.dislikedIngredients, loser.dislikedIngredients)
-            context.delete(loser)
-            changed = true
+        for prefs in all {
+            let a = union(prefs.allergies, allergies), d = union(prefs.dislikedIngredients, dislikes)
+            if a != prefs.allergies { prefs.allergies = a; changed = true }
+            if d != prefs.dislikedIngredients { prefs.dislikedIngredients = d; changed = true }
         }
         return changed
     }

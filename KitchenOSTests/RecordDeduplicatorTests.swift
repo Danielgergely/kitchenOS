@@ -45,10 +45,28 @@ struct RecordDeduplicatorTests {
 
         #expect(RecordDeduplicator.run(in: context))
 
+        // The emptied copy stays: deleting it would cascade to meals still syncing onto it.
         let days = try allDays()
-        #expect(days.count == 1)
-        #expect(days[0].date == morning)
-        #expect(Set((days[0].plannedMeals ?? []).map(\.displayTitle)) == ["Soup", "Salad"])
+        #expect(days.count == 2)
+        let survivor = try #require(days.first { $0.date == morning })
+        #expect(Set((survivor.plannedMeals ?? []).map(\.displayTitle)) == ["Soup", "Salad"])
+        #expect(days.first { $0.date == evening }?.plannedMeals?.isEmpty == true)
+        #expect(try context.fetch(FetchDescriptor<PlannedMeal>()).count == 2)
+        #expect(!RecordDeduplicator.run(in: context))
+    }
+
+    @Test func aMealArrivingLateOnTheEmptiedCopyIsMovedNotLost() throws {
+        let survivor = day(morning, meals: [(.lunch, "Salad")])
+        let loser = day(evening)
+        try context.save()
+        RecordDeduplicator.run(in: context)
+
+        let late = PlannedMeal(type: .dinner, day: loser, title: "Curry")
+        context.insert(late)
+        loser.plannedMeals?.append(late)
+        #expect(RecordDeduplicator.run(in: context))
+        #expect(late.day === survivor)
+        #expect(try allDays().count == 2)
         #expect(try context.fetch(FetchDescriptor<PlannedMeal>()).count == 2)
     }
 
@@ -65,14 +83,21 @@ struct RecordDeduplicatorTests {
         #expect(RecordDeduplicator.canonicalDay(in: [a, b], for: start) === first)
     }
 
-    @Test func leavesIndistinguishableDaysAlone() throws {
+    @Test func twinsWithTheSameTimestampAreMovedNeverDeleted() throws {
+        // Two devices can disagree on the survivor here, so nothing may be deleted.
         let start = Calendar.current.startOfDay(for: Date())
-        day(start, meals: [(.dinner, "Soup")])
-        day(start, meals: [(.dinner, "Soup")])
+        day(start, meals: [(.dinner, "Soup"), (.lunch, "Salad")])
+        let b = day(start, meals: [(.dinner, "Soup")])
+        b.plannedMeals?.first?.ratingGiven = 5
         try context.save()
 
-        #expect(!RecordDeduplicator.run(in: context))
+        #expect(RecordDeduplicator.run(in: context))
+        let meals = try context.fetch(FetchDescriptor<PlannedMeal>())
+        #expect(meals.count == 3)
+        #expect(Set(meals.compactMap { $0.day.map(ObjectIdentifier.init) }).count == 1)
+        #expect(meals.filter { $0.type == .dinner }.allSatisfy { $0.ratingGiven == 5 })
         #expect(try allDays().count == 2)
+        #expect(!RecordDeduplicator.run(in: context))
     }
 
     @Test func sameMealOnBothCopiesIsKeptOnceWithItsRating() throws {
@@ -108,10 +133,12 @@ struct RecordDeduplicatorTests {
         #expect(RecordDeduplicator.canonicalPreferences([empty, other, filled]) === filled)
         #expect(RecordDeduplicator.run(in: context))
 
+        // Never deleted (two devices could each delete the other's copy); every copy gets all allergies.
         let prefs = try context.fetch(FetchDescriptor<UserPreferences>())
-        #expect(prefs.count == 1)
-        #expect(prefs[0].maxPrepTimeMinutes == 30)
-        #expect(Set(prefs[0].allergies) == ["Peanut", "Gluten"])
+        #expect(prefs.count == 3)
+        #expect(prefs.allSatisfy { Set($0.allergies) == ["Peanut", "Gluten"] })
+        #expect(RecordDeduplicator.canonicalPreferences(prefs)?.maxPrepTimeMinutes == 30)
+        #expect(!RecordDeduplicator.run(in: context))
     }
 
     @Test func canonicalDayStaysPutWhenAMealIsAdded() throws {

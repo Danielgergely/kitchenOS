@@ -43,7 +43,7 @@ exactly as before. Set `KITCHENOS_ENABLE_CLOUDKIT=1` in the scheme to opt back i
 
 **Navigation:** `ContentView` hosts a `NavigationSplitView` whose sidebar lists 6 destinations: Dashboard, Week Plan, Recipes, Shopping List, Recipe Store, Pantry.
 
-**Persistence:** SwiftData with `cloudKitDatabase: .automatic` syncs 9 `@Model` types to the private CloudKit database automatically. The iCloud container is `iCloud.com.danielgergely.KitchenOS`. SwiftData's automatic sync only mirrors the *private* database.
+**Persistence:** SwiftData with `cloudKitDatabase: .automatic` syncs 9 `@Model` types to the private CloudKit database automatically. The iCloud container is `iCloud.com.danielgergely.KitchenOS`. SwiftData's automatic sync only mirrors the *private* database. `RecordDeduplicator` merges duplicate `Day`/`UserPreferences` rows by moving and copying only — it never deletes a Day (the cascade would take meals still syncing) or a profile.
 
 **Schema versions** (`Models/SchemaVersions.swift`, `CurrentSchema` alias): V1 = build ≤43, frozen as nested copies; V2 (not shipped yet, so still edited in place) adds `PantryItem`, `PlannedMeal.cookedAt/makesExtra`, `Recipe.servings` and `ShoppingItem.fromPlan/coveredByPantry/pantryAddedAt` (lightweight stage). Before changing any `@Model`, freeze the current version the same way and add a stage. CloudKit rules: no `.unique`, every property defaulted or optional, enums on new models as raw strings. New record types/fields must be deployed to the production CloudKit schema.
 
