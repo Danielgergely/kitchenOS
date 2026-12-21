@@ -5,11 +5,18 @@
 //  Created by Daniel Gergely on 3/21/26.
 //
 import SwiftUI
+import SwiftData
 
 struct StoreBookDetailView: View {
     let book: StoreRecipeBook
-    let action: BookAction
-    let onAction: () -> Void
+    let onAction: (BookAction) -> Void
+
+    @Query private var existingBooks: [RecipeBook]
+    private let store = BookPurchaseStore.shared
+
+    private var action: BookAction {
+        store.action(for: book, isInLibrary: existingBooks.contains { $0.storefrontId == book.id })
+    }
     
     let gridColumns = [GridItem(.adaptive(minimum: 140, maximum: 180), spacing: 16)]
     
@@ -70,7 +77,7 @@ struct StoreBookDetailView: View {
                                 .foregroundStyle(.secondary)
                         }
 
-                        BookActionButton(action: action, prominent: true, onTap: onAction)
+                        BookActionButton(action: action, prominent: true) { onAction(action) }
                             .padding(.top, 8)
                     }
                     .padding(.horizontal)

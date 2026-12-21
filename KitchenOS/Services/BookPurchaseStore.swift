@@ -49,12 +49,14 @@ enum BookAction: Equatable {
         isBusy: Bool
     ) -> BookAction {
         if isBusy { return .working }
+        // A paid book that isn't owned (never bought, or refunded) sells even when it's in the library.
+        if isPaid && !isOwned {
+            if isPending { return .pending }
+            if let displayPrice { return .buy(price: displayPrice) }
+            return productsLoading ? .loading : .unavailable
+        }
         if isInLibrary { return .downloadAgain }
-        if !isPaid { return .get }
-        if isOwned { return .download }
-        if isPending { return .pending }
-        if let displayPrice { return .buy(price: displayPrice) }
-        return productsLoading ? .loading : .unavailable
+        return isPaid ? .download : .get
     }
 }
 

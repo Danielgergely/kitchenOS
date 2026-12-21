@@ -167,7 +167,9 @@ final class BookPurchaseStoreTests: XCTestCase {
         await store.refreshEntitlements()
         XCTAssertFalse(store.ownedProductIds.contains("book.pasta_night"))
         XCTAssertEqual(importer.imported, [pasta.id], "a refund never deletes library data")
-        XCTAssertNotEqual(store.action(for: pasta, isInLibrary: false), .download)
+        guard case .buy = store.action(for: pasta, isInLibrary: true) else {
+            return XCTFail("a refunded book in the library sells again, got \(store.action(for: pasta, isInLibrary: true))")
+        }
     }
 
     func testAskToBuyIsPendingThenDeliveredWhenApproved() async throws {
@@ -237,7 +239,42 @@ final class BookActionTests: XCTestCase {
         XCTAssertEqual(resolve(paid: false, price: nil), .get)
         XCTAssertEqual(resolve(owned: true), .download)
         XCTAssertEqual(resolve(owned: true, inLibrary: true), .downloadAgain)
+        XCTAssertEqual(resolve(inLibrary: true), .buy(price: "CHF 3.00"), "refunded but still in the library")
+        XCTAssertEqual(resolve(paid: false, price: nil, inLibrary: true), .downloadAgain)
         XCTAssertEqual(resolve(pending: true), .pending)
         XCTAssertEqual(resolve(inLibrary: true, busy: true), .working)
+    }
+}
+
+final class StoreDownloadContractTests: XCTestCase {
+    func testRequestSendsLowercaseIdAndOmitsMissingTransaction() throws {
+        let id = UUID()
+        let free = try JSONSerialization.jsonObject(with: JSONEncoder().encode(
+            StoreDownloadRequest(bookId: id.uuidString.lowercased(), signedTransaction: nil)
+        )) as? [String: Any]
+        XCTAssertEqual(free?["bookId"] as? String, id.uuidString.lowercased())
+        XCTAssertNil(free?["signedTransaction"])
+        XCTAssertEqual(free?.count, 1)
+
+        let paid = try JSONSerialization.jsonObject(with: JSONEncoder().encode(
+            StoreDownloadRequest(bookId: "x", signedTransaction: "a.b.c")
+        )) as? [String: Any]
+        XCTAssertEqual(paid?["signedTransaction"] as? String, "a.b.c")
+    }
+
+    func testResponseDecodes() throws {
+        let decoder = MealOSAPIJSON.decoder()
+        let free = try decoder.decode(StoreDownloadResponse.self, from: Data("""
+        { "bookId": "6f1c", "url": "https://x.supabase.co/storage/v1/object/public/store_books/books/6f1c.json", "expiresAt": null }
+        """.utf8))
+        XCTAssertNil(free.expiresAt)
+        XCTAssertNil(free.transactionId)
+
+        let paid = try decoder.decode(StoreDownloadResponse.self, from: Data("""
+        { "bookId": "6f1c", "url": "https://x/sign/books/6f1c.json?token=t", "expiresAt": "2026-12-21T21:05:00.000Z", "transactionId": "2000000123" }
+        """.utf8))
+        XCTAssertNotNil(paid.expiresAt)
+        XCTAssertEqual(paid.transactionId, "2000000123")
+        XCTAssertEqual(paid.url.query, "token=t")
     }
 }

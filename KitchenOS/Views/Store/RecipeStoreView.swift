@@ -64,9 +64,7 @@ struct RecipeStoreView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .refreshable { await fetchBooks() }
             .navigationDestination(for: StoreRecipeBook.self) { book in
-                StoreBookDetailView(book: book, action: action(for: book)) {
-                    perform(action(for: book), on: book)
-                }
+                StoreBookDetailView(book: book) { perform($0, on: book) }
             }
             .task { await fetchBooks() }
             .overlay(alignment: .top) {
