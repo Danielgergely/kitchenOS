@@ -86,8 +86,8 @@ describe("POST /v1/receipt/parse", () => {
     const r = await handle(req("/v1/receipt/parse", receiptBody, DEV), env, { fetch: gemini(receiptItems), now });
     expect(r.status).toBe(429);
     expect(await r.json()).toMatchObject({ error: "quota_exceeded", quota: 3, used: 3, resetsAt: "2027-01-01T00:00:00.000Z" });
-    // Quotas are per device and reset next month.
-    expect((await handle(req("/v1/receipt/parse", receiptBody, { ...DEV, "x-dev-device": "t2" }), env, { fetch: gemini(receiptItems), now })).status).toBe(200);
+    // The bypass is pinned to one device: another X-Dev-Device name shares the same quota. Resets next month.
+    expect((await handle(req("/v1/receipt/parse", receiptBody, { ...DEV, "x-dev-device": "t2" }), env, { fetch: gemini(receiptItems), now })).status).toBe(429);
     const jan = () => new Date("2027-01-02T10:00:00Z");
     expect((await handle(req("/v1/receipt/parse", receiptBody, DEV), env, { fetch: gemini(receiptItems), now: jan })).status).toBe(200);
   });

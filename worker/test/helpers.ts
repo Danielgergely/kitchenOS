@@ -2,6 +2,7 @@ import { createSign } from "node:crypto";
 // Test-only X.509 / JWS / App Attest builders using WebCrypto, so tests run on generated certs.
 import { encodeCbor } from "../src/cbor";
 import { Env } from "../src/env";
+import { MealState } from "../src/state";
 import { b64encode, b64url, concat, sha256 } from "../src/util";
 
 // --- DER encoding ---
@@ -211,9 +212,38 @@ export class MemoryKV {
   }
 }
 
-export function testEnv(over: Partial<Env> = {}): Env & { KV: MemoryKV } {
+/** Durable Object namespace fake: one MealState per name, sync storage, async RPC with copied values. */
+export class FakeDONamespace {
+  instances = new Map<string, MealState>();
+  idFromName(name: string) {
+    return { name };
+  }
+  get(id: { name: string }) {
+    let inst = this.instances.get(id.name);
+    if (!inst) {
+      const data = new Map<string, unknown>();
+      const kv = {
+        get: (k: string) => (data.has(k) ? structuredClone(data.get(k)) : undefined),
+        put: (k: string, v: unknown) => void data.set(k, structuredClone(v)),
+        delete: (k: string) => data.delete(k),
+      };
+      inst = new MealState({ storage: { kv } } as any, {} as any);
+      this.instances.set(id.name, inst);
+    }
+    const target = inst as any;
+    return new Proxy({}, {
+      get: (_t, method: string) => async (arg: unknown) => {
+        await new Promise((r) => setTimeout(r, Math.random() * 3)); // network hop, lets callers interleave
+        return structuredClone(target[method](structuredClone(arg)));
+      },
+    });
+  }
+}
+
+export function testEnv(over: Partial<Env> = {}): Env & { KV: MemoryKV; STATE: FakeDONamespace } {
   return {
     KV: new MemoryKV() as any,
+    STATE: new FakeDONamespace() as any,
     APP_ID: TEST_APP_ID,
     BUNDLE_ID: "com.danielgergely.KitchenOS",
     GEMINI_MODELS: "model-a,model-b",

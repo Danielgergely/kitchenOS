@@ -6,6 +6,8 @@ import { fetchBook, publicExists, publicUrl, signedUrl } from "../supabase";
 import type { Deps } from "./ai";
 
 const URL_TTL_S = 300;
+// Distinct devices per purchase (Family Sharing + a few reinstalls); Sandbox is App Review / testers.
+export const TX_DEVICE_CAP = { production: 10, sandbox: 3 };
 
 // --- POST /v1/store/download ---
 
@@ -31,6 +33,12 @@ export async function storeDownload(body: any, env: Env, ctx: DeviceContext, dep
     if (p.productId !== book.storekit_id) throw new HttpError(403, "purchase_invalid", "Transaction is for another product");
     if (p.revocationDate) throw new HttpError(403, "purchase_invalid", "Purchase was refunded or revoked");
     transactionId = p.transactionId;
+    const txKey = p.originalTransactionId ?? p.transactionId;
+    if (!txKey) throw new HttpError(403, "purchase_invalid", "Transaction has no id");
+    const cap = p.environment === "Sandbox" ? TX_DEVICE_CAP.sandbox : TX_DEVICE_CAP.production;
+    const stub = env.STATE.get(env.STATE.idFromName(`tx:${txKey}`));
+    if (!(await stub.claim({ deviceId: ctx.id, cap, nowMs: ctx.now.getTime() })).ok)
+      throw new HttpError(403, "purchase_device_limit", "This purchase is already used on too many devices");
   }
 
   // Paths come from the id only, never from a URL stored in the row. The old app uploaded

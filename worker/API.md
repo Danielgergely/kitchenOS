@@ -18,11 +18,12 @@ Every non-2xx response:
 | 401 | `challenge_invalid`, `attestation_invalid` | `/attest/register` only |
 | 402 | `purchase_required` | paid book without `signedTransaction` |
 | 403 | `purchase_invalid` | JWS fails verification, wrong product/app, refunded |
+| 403 | `purchase_device_limit` | this purchase (`originalTransactionId`) was already downloaded on 10 other devices (3 in Sandbox); devices unused for 180 days drop off |
 | 404 | `not_found`, `book_file_missing` | |
 | 409 | `store_misconfigured` | paid book row without `storekit_id` |
-| 413 | `payload_too_large` | body over the endpoint's cap |
+| 413 | `payload_too_large` | body over the endpoint's cap (recipe/extract 8.6 MB, recommend 512 KB, receipt/parse 128 KB, store/download 32 KB) |
 | 429 | `quota_exceeded` | extra: `kind`, `plan`, `quota`, `used`, `resetsAt` (ISO, first day of next month UTC) |
-| 429 | `rate_limited` | more than 20 req/min per device (30/min per IP on attest/admin). extra: `retryAfter` (s) |
+| 429 | `rate_limited` | more than 20 req/min per device, 120/min per IP on device routes, 30/min per IP on attest/admin, 20 registrations per IP (IPv6: per /64) per day. extra: `retryAfter` (s) |
 | 502 | `ai_unavailable`, `ai_bad_output`, `store_unavailable` | upstream failed; quota is NOT charged |
 | 503 | `not_configured` | a secret the endpoint needs isn't set |
 
@@ -40,8 +41,11 @@ Needed by: `/v1/recipe/extract`, `/v1/recommend`, `/v1/receipt/parse`, `/v1/stor
    (hash the **UTF-8 bytes of the challenge string**, not its base64-decoded bytes)
 3. `POST /v1/attest/register`
    ```json
-   { "keyId": "<keyId as returned by generateKey (base64)>", "attestation": "<attestation.base64EncodedString()>", "challenge": "<same challenge>" }
+   { "keyId": "<keyId as returned by generateKey (base64)>", "attestation": "<attestation.base64EncodedString()>", "challenge": "<same challenge>",
+     "deviceCheckToken": "<optional: DCDevice.current.generateToken().base64EncodedString()>" }
    ```
+   `deviceCheckToken` is optional. When sent (and the server has DeviceCheck configured), a reinstall on a
+   device that already used up its free recipe imports or receipt scans this month starts with them used up.
    → `{ "ok": true, "environment": "production" | "development" }`
 
 Store `keyId` in the Keychain. If a request returns `401 unknown_device` (e.g. the server lost the key), generate a new key and register again. If `generateKey`/`attestKey` throws `DCError.serverUnavailable`, retry later; `DCError.invalidKey` → new key.
@@ -71,8 +75,9 @@ e.g. `"POST /v1/receipt/parse\n1766349000\n9f86d0…"`. For `GET` (empty body) h
 (`e3b0c442…b855`). PATH has no host and no query, no trailing slash.
 
 Send requests **one at a time per device** (serialise them in an actor): the assertion counter must increase
-strictly and the server keeps it best-effort in KV; two parallel requests can make one fail with 401 (retry once
-with a fresh assertion).
+strictly and the server enforces it atomically, so a request whose counter is not higher than the last accepted
+one fails with 401 (retry once with a fresh assertion). Requests without these headers (or the dev bypass) are
+rejected before the body is read.
 
 ### Simulator / dev builds
 
@@ -81,9 +86,9 @@ App Attest isn't available in the simulator. Instead send:
 | header | value |
 |---|---|
 | `X-Dev-Bypass` | the DEV_BYPASS_TOKEN (Keychain item `mealos-api-dev-bypass`; never ship it in a release build) |
-| `X-Dev-Device` | optional name `[A-Za-z0-9_-]{1,40}`, separates quota buckets |
+| `X-Dev-Device` | accepted and ignored |
 
-Quotas and rate limits apply to bypass devices too.
+All bypass requests share one device (`dev-bypass`): one free quota and one rate limit for every simulator.
 
 ## Plans and quotas
 

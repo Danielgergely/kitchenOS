@@ -3,9 +3,10 @@ export interface RateLimiter {
 }
 
 export interface Env {
-  KV: KVNamespace;
-  DEVICE_LIMITER?: RateLimiter;
-  IP_LIMITER?: RateLimiter;
+  KV: KVNamespace; // attested device keys, attest challenges
+  STATE: DurableObjectNamespace<import("./state").MealState>; // counters, usage, rate windows, transaction devices
+  IP_LIMITER?: RateLimiter; // attest + admin, per minute
+  DEVICE_IP_LIMITER?: RateLimiter; // device routes, per minute (looser: NAT/CGNAT share IPs)
 
   // vars
   APP_ID: string; // TEAMID.bundleId
@@ -23,4 +24,7 @@ export interface Env {
   SUPABASE_PUBLISHABLE_KEY?: string;
   ADMIN_TOKEN?: string;
   DEV_BYPASS_TOKEN?: string;
+  DEVICECHECK_KEY_ID?: string; // optional trio: DeviceCheck keeps the free quota across reinstalls
+  DEVICECHECK_PRIVATE_KEY?: string; // .p8 contents
+  APPLE_TEAM_ID?: string;
 }

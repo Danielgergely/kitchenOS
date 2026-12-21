@@ -1,4 +1,4 @@
-import { chargeQuota, checkQuota, DeviceContext } from "../device";
+import { chargeQuota, DeviceContext, reserveQuota } from "../device";
 import { Env } from "../env";
 import { generateJson, Part } from "../gemini";
 import { HttpError, num, str, strArray } from "../http";
@@ -33,7 +33,7 @@ export async function recipeExtract(body: any, env: Env, ctx: DeviceContext, dep
   const tags = strArray(body.availableTags, "availableTags", 200, 60);
   const language = languageName(str(body.language, "language", { max: 40, optional: true }));
 
-  checkQuota(ctx, "recipe");
+  await reserveQuota(ctx, "recipe");
 
   let from: string;
   const parts: Part[] = [];
@@ -126,7 +126,7 @@ export function parseRecommendInput(b: any): RecommendInput {
 
 export async function recommend(body: any, env: Env, ctx: DeviceContext, deps: Deps) {
   const input = parseRecommendInput(body);
-  checkQuota(ctx, "recommend");
+  await reserveQuota(ctx, "recommend");
   const ids = [...new Set(input.recipes.map((r) => r.id))];
   const count = Math.min(3, ids.length);
   const { data } = await generateJson<any>(env, [{ text: recommendPrompt(input, count) }], recommendSchema(ids, count), deps.fetch);
@@ -151,7 +151,7 @@ export async function receiptParse(body: any, env: Env, ctx: DeviceContext, deps
   if (currency && !/^[A-Za-z]{3}$/.test(currency)) throw new HttpError(400, "invalid_request", "currency must be an ISO code");
   const language = languageName(str(body.language, "language", { max: 40, optional: true }) ?? locale);
 
-  checkQuota(ctx, "receipt");
+  await reserveQuota(ctx, "receipt");
   const { data } = await generateJson<any>(env, [{ text: receiptPrompt(lines, language, locale, currency) }], receiptSchema, deps.fetch);
   const items = sanitizeReceiptItems(data);
   chargeQuota(ctx, "receipt");
