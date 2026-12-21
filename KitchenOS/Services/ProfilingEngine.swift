@@ -9,23 +9,31 @@ import SwiftData
 
 class ProfilingEngine {
     
-    /// Analyzes the last 30 days of meals to learn the user's implicit preferences.
+    /// Learns implicit preferences from the meals of the last 30 days that already
+    /// happened (days before today). Favourites and food-type counts are always
+    /// recomputed; `eatOutFrequency` is only filled when the user hasn't set it.
     @MainActor
-    static func updateLearnedPreferences(context: ModelContext) {
-        // 1. Fetch the user profile (or exit if none exists)
-        let descriptor = FetchDescriptor<UserPreferences>()
-        guard let profile = RecordDeduplicator.canonicalPreferences((try? context.fetch(descriptor)) ?? []) else { return }
-        
-        // 2. Fetch Days from the last 30 days
-        let thirtyDaysAgo = Calendar.current.date(byAdding: .day, value: -30, to: Date())!
+    static func updateLearnedPreferences(context: ModelContext, now: Date = Date()) {
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: now)
+        let thirtyDaysAgo = calendar.date(byAdding: .day, value: -30, to: startOfToday) ?? startOfToday
         let daysDescriptor = FetchDescriptor<Day>(
-            predicate: #Predicate { $0.date >= thirtyDaysAgo }
+            predicate: #Predicate { $0.date >= thirtyDaysAgo && $0.date < startOfToday }
         )
-        
+
         guard let recentDays = try? context.fetch(daysDescriptor) else { return }
         let recentMeals = recentDays.flatMap { $0.plannedMeals ?? [] }
-        
+
         if recentMeals.isEmpty { return }
+
+        let existing = (try? context.fetch(FetchDescriptor<UserPreferences>())) ?? []
+        let profile: UserPreferences
+        if let canonical = RecordDeduplicator.canonicalPreferences(existing) {
+            profile = canonical
+        } else {
+            profile = UserPreferences()
+            context.insert(profile)
+        }
         
         // 3. Trackers
         var tagCounts: [String: Int] = [:]
@@ -53,29 +61,29 @@ class ProfilingEngine {
             
             // Tally Ingredients
             for ingredient in recipe.ingredients ?? [] {
-                // Normalize ingredient names (e.g., "Tomato" and "tomatoes" -> "tomato")
-                let normalized = ingredient.name.lowercased().trimmingCharacters(in: .whitespaces)
-                ingredientCounts[normalized, default: 0] += 1
+                let normalized = IngredientNormalizer.canonicalKey(ingredient.name)
+                if !normalized.isEmpty { ingredientCounts[normalized, default: 0] += 1 }
             }
         }
         
         // 5. Update Profile
         // Top 5 Tags
-        profile.favoriteTags = tagCounts.sorted { $0.value > $1.value }
+        profile.favoriteTags = tagCounts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }
             .prefix(5).map { $0.key }
         
         // Top 10 Ingredients
-        profile.favoriteIngredients = ingredientCounts.sorted { $0.value > $1.value }
-            .prefix(10).map { $0.key.capitalized }
+        profile.favoriteIngredients = ingredientCounts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+            .prefix(10).map { IngredientNormalizer.displayName($0.key) }
         
         // Food Type Frequencies
         profile.foodTypeFrequencies = foodTypeCounts
         
         // Estimate weekly eating out frequency based on the 4-week (30 days) period
-        profile.eatOutFrequency = Int(round(Double(eatingOutCount) / 4.0))
+        if profile.eatOutFrequency == nil {
+            profile.eatOutFrequency = Int(round(Double(eatingOutCount) / 4.0))
+        }
         
         // Save the context
-        try? context.save()
-        print("🧠 Profiling Engine updated Taste Profile successfully.")
+        do { try context.save() } catch { print("⚠️ Profiling save failed: \(error)") }
     }
 }
