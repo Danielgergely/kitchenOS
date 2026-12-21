@@ -83,9 +83,19 @@ struct MealVoteSheet: View {
 
     private var members: [HouseholdMember] { HouseholdStore.roster(allMembers) }
 
+    private var isGone: Bool { meal.modelContext == nil || meal.isDeleted }
+
     var body: some View {
+        if isGone {
+            Color.clear.onAppear { dismiss() }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         let votes = HouseholdStore.resolvedVotes(meal)
-        NavigationStack {
+        return NavigationStack {
             List {
                 Section {
                     ForEach(members) { member in
