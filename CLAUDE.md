@@ -21,7 +21,7 @@ Store Connect.
 ## Tests
 
 `KitchenOSTests` holds the smart-ingredient suite (normalization, unit/density
-conversion, shopping-list aggregation). `KitchenOSUITests` is still a template stub.
+conversion, shopping-list aggregation) and `PantryTests` (stock, cooking, receipts). `KitchenOSUITests` is still a template stub.
 
 ```bash
 xcodebuild test -scheme KitchenOS -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' -only-testing:KitchenOSTests
@@ -43,7 +43,11 @@ exactly as before. Set `KITCHENOS_ENABLE_CLOUDKIT=1` in the scheme to opt back i
 
 **Navigation:** `ContentView` hosts a `NavigationSplitView` whose sidebar lists 6 destinations: Dashboard, Week Plan, Recipes, Shopping List, Recipe Store, Pantry.
 
-**Persistence:** SwiftData with `cloudKitDatabase: .automatic` syncs 8 `@Model` types to the private CloudKit database automatically. The iCloud container is `iCloud.com.danielgergely.KitchenOS`. SwiftData's automatic sync only mirrors the *private* database.
+**Persistence:** SwiftData with `cloudKitDatabase: .automatic` syncs 9 `@Model` types to the private CloudKit database automatically. The iCloud container is `iCloud.com.danielgergely.KitchenOS`. SwiftData's automatic sync only mirrors the *private* database.
+
+**Schema versions** (`Models/SchemaVersions.swift`, `CurrentSchema` alias): V1 = build ≤43, frozen as nested copies; V2 adds `PantryItem`, `PlannedMeal.cookedAt` and `ShoppingItem.fromPlan/coveredByPantry/pantryAddedAt` (lightweight stage). Before changing any `@Model`, freeze the current version the same way and add a stage. CloudKit rules: no `.unique`, every property defaulted or optional, enums on new models as raw strings. New record types/fields must be deployed to the production CloudKit schema.
+
+**Pantry:** `PantryService` (singleton) wraps the pure logic in `PantryStock.swift` (merge by `IngredientNormalizer` key + `UnitConverter`, expiry defaults in `PantryExpiry`, cook/undo in `PantryCooking`, week-plan list in `ShoppingListBuilder`) and `ReceiptScanning.swift`. Receipts: `TextRecognizer.receiptRows` (Vision, observations grouped into rows) → Worker `parseReceipt` → `OnDeviceModel.parseReceipt` → `ReceiptTextParser` rules; the user reviews `ReceiptCandidate`s before saving. Staples are never deducted and count as at home unless `isOut`. "Add Meals from Plan" replaces the unchecked `fromPlan` shopping items; covered ones show under "Already at home". Recipes have no serving count yet, so `PantryCooking.scale` is 1.
 
 **Shared meal plan:** A separate CloudKit layer (not SwiftData) handles household sharing:
 - `CloudKitSharingCoordinator` (singleton) manages the zone-level `CKShare` for the dedicated `KitchenOS.sharedPlan` zone — *not* SwiftData's `com.apple.coredata.cloudkit.zone`. The owner creates the share; participants accept via a URL. `ownsSharedPlan` / `isInSharedPlan` on the coordinator are the single source of truth for which side the device is on.

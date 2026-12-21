@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import UIKit
 import Testing
 import SwiftData
 @testable import KitchenOS
@@ -412,6 +413,28 @@ struct ReceiptParsingTests {
             F(text: "MIGROS", minX: 0.4, minY: 0.9, maxY: 0.95),
         ])
         #expect(rows == ["MIGROS", "M-Budget Rahm 2.5dl 1.95", "Bio Eier 6 Stk 5.20"])
+    }
+
+    /// Real Vision OCR on a rendered two-column receipt: rows must come back joined.
+    @Test func ocrOfARenderedReceiptKeepsNameAndPriceOnOneRow() async throws {
+        let rows: [(String, String)] = [("M-Budget Rahm 2.5dl", "1.95"), ("Bio Eier 6 Stk", "5.20"),
+                                        ("Gruyere AOP 250g", "6.90"), ("TOTAL CHF", "14.05")]
+        let size = CGSize(width: 900, height: 120 + rows.count * 70)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let font = UIFont.monospacedSystemFont(ofSize: 40, weight: .regular)
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.black]
+            for (index, row) in rows.enumerated() {
+                let y = 60 + CGFloat(index) * 70
+                (row.0 as NSString).draw(at: CGPoint(x: 40, y: y), withAttributes: attributes)
+                (row.1 as NSString).draw(at: CGPoint(x: 720, y: y), withAttributes: attributes)
+            }
+        }
+        let lines = try await TextRecognizer.receiptRows(in: image)
+        #expect(lines.count == rows.count)
+        let candidates = ReceiptTextParser.parse(lines: lines)
+        #expect(candidates.map(\.name) == ["rahm", "eier", "gruyere aop"])
     }
 
     // MARK: Worker response
