@@ -27,6 +27,7 @@ enum LeftoverPlanner {
 
     struct Stock {
         var key: String
+        var name: String = ""
         var amount: Double
         var unit: Unit
         var useBy: Date?
@@ -44,6 +45,8 @@ enum LeftoverPlanner {
         var lastUsed: Date
         var keepsUntil: Date
         var fromPurchase: Bool
+        /// An opened rest already in the pantry that no planned meal uses.
+        var inPantry: Bool = false
 
         var id: String { key + "\(lastUsed.timeIntervalSinceReferenceDate)" }
     }
@@ -155,6 +158,20 @@ enum LeftoverPlanner {
                                           remainder: UnitConverter.rounded(max(0, stockTotal + bought - needed))))
             boughtPacks += bought / size.amount
             usedPacks += min(used, bought) / size.amount
+        }
+
+        // Opened rests in the pantry (not a whole number of packs) that no planned meal touches.
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        for entry in stock where usesByKey[entry.key] == nil && !entry.isStaple && !entry.isOut && entry.amount > 0 {
+            guard let useBy = entry.useBy, calendar.startOfDay(for: useBy) >= today,
+                  let size = pack(entry.key), size.amount > 0,
+                  let quantity = size.quantity(entry.amount, entry.unit, catalogDensity: IngredientCatalog.density(forKey: entry.key))
+            else { continue }
+            let packs = quantity / size.amount
+            guard abs(packs - packs.rounded()) > dust else { continue }
+            leftovers.append(Leftover(key: entry.key, name: entry.name, amount: UnitConverter.rounded(quantity), unit: size.unit,
+                                      lastUsed: yesterday, keepsUntil: calendar.startOfDay(for: useBy),
+                                      fromPurchase: false, inPantry: true))
         }
 
         let score = boughtPacks > 0 ? Int((usedPacks / boughtPacks * 100).rounded()) : nil

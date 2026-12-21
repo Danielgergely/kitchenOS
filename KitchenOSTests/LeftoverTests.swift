@@ -288,6 +288,37 @@ struct LeftoverReportTests {
         #expect(report().suggestions.first?.slot == .init(date: day(1), type: .dinner))
     }
 
+    @Test func shopThenCookKeepsTheRestVisible() throws {
+        let gratin = recipe("Gratin", [("cream", 150, .ml)])
+        let meal = planned(gratin, on: 0)
+        recipe("Mushroom Pasta", [("cream", 100, .ml)])
+        #expect(report().leftovers.first?.amount == 100)
+
+        ShoppingListBuilder.rebuild(for: [meal], in: context)
+        let items = try context.fetch(FetchDescriptor<ShoppingItem>())
+        items.forEach { $0.isChecked = true }
+        ShoppingListBuilder.syncCheckedItems(items, in: context, now: now)
+        // Bought: the pack is in the pantry, the rest is still predicted.
+        #expect(report().result.score == nil)
+        #expect(report().leftovers.map(\.amount) == [100])
+
+        _ = try #require(PantryCooking.cook(meal, in: context, now: now))
+        let cream = try #require(PantryStock.items(in: context).first)
+        #expect(cream.amount == 100)
+        #expect(cream.useBy == day(4))                        // opened today, not the unopened 10 days
+        let after = report()
+        let leftover = try #require(after.leftovers.first)
+        #expect(leftover.inPantry && leftover.amount == 100 && leftover.keepsUntil == day(4))
+        #expect(LeftoverText.line(leftover).hasPrefix("100 ml cream in the pantry"))
+        #expect(after.suggestions.first?.title == "Mushroom Pasta")
+        #expect(after.suggestions.first?.slot == .init(date: day(0), type: .lunch))   // today's free slot
+    }
+
+    @Test func wholeUnopenedPacksInThePantryAreNotLeftovers() {
+        PantryStock.add(PantryAddition(name: "cream", amount: 500, unit: .ml), in: context, now: now)
+        #expect(report().leftovers.isEmpty)
+    }
+
     @Test func checkingOffAPlanRowStocksTheWholePack() throws {
         let item = ShoppingItem(name: "cream", amount: 150, unit: .ml)
         item.fromPlan = true

@@ -50,14 +50,15 @@ enum LeftoverSuggester {
 
         var result: [Suggestion] = []
         for candidate in candidates {
+            let keyed = candidate.uses.map { (key: IngredientNormalizer.canonicalKey($0.name), use: $0) }
             // leftover index → (share used, would open another pack)
             var matches: [(index: Int, share: Double, overflow: Bool)] = []
             for (index, leftover) in leftovers.enumerated() {
                 guard let size = pack(leftover.key) else { continue }
                 let density = IngredientCatalog.density(forKey: leftover.key)
-                let quantity = candidate.uses
-                    .filter { IngredientNormalizer.canonicalKey($0.name) == leftover.key }
-                    .compactMap { size.quantity($0.amount, $0.unit, catalogDensity: density) }
+                let quantity = keyed
+                    .filter { $0.key == leftover.key }
+                    .compactMap { size.quantity($0.use.amount, $0.use.unit, catalogDensity: density) }
                     .reduce(0, +)
                 guard quantity > 0, leftover.amount > 0 else { continue }
                 let share = min(quantity, leftover.amount) / leftover.amount
@@ -119,10 +120,11 @@ struct LeftoverReport {
             })
         }
         let stock = pantry.map {
-            LeftoverPlanner.Stock(key: $0.normalizedName, amount: $0.amount, unit: $0.unit, useBy: $0.useBy,
+            LeftoverPlanner.Stock(key: $0.normalizedName, name: $0.name, amount: $0.amount, unit: $0.unit, useBy: $0.useBy,
                                   isStaple: $0.isStaple, isOut: $0.isOut)
         }
         let result = LeftoverPlanner.plan(meals: plannerMeals, stock: stock, now: now, calendar: calendar)
+        guard !result.leftovers.isEmpty else { return LeftoverReport(result: result, suggestions: []) }
 
         let today = calendar.startOfDay(for: now)
         var freeSlots: [LeftoverSuggester.Slot] = []
@@ -172,7 +174,10 @@ enum LeftoverText {
 
     /// "100 ml cream left after Tue · keeps until Fri"
     static func line(_ leftover: LeftoverPlanner.Leftover) -> String {
-        "\(amount(leftover)) \(leftover.name.lowercased()) left after \(weekday(leftover.lastUsed)) · keeps until \(weekday(leftover.keepsUntil))"
+        if leftover.inPantry {
+            return "\(amount(leftover)) \(leftover.name.lowercased()) in the pantry · keeps until \(weekday(leftover.keepsUntil))"
+        }
+        return "\(amount(leftover)) \(leftover.name.lowercased()) left after \(weekday(leftover.lastUsed)) · keeps until \(weekday(leftover.keepsUntil))"
     }
 
     /// "Wed dinner"

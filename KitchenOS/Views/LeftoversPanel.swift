@@ -29,9 +29,16 @@ struct LeftoversPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 header(report)
                 if isExpanded {
-                    ForEach(report.leftovers) { leftover in
-                        row(leftover, suggestions: report.suggestions(for: leftover))
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(report.leftovers) { leftover in
+                                row(leftover, suggestions: report.suggestions(for: leftover))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .frame(maxHeight: 220)
+                    .fixedSize(horizontal: false, vertical: report.leftovers.count <= 2)
                 }
             }
             .padding(.horizontal, 16)

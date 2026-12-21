@@ -336,6 +336,13 @@ enum PantryCooking {
                 used.append(.init(name: ingredient.name, amount: UnitConverter.rounded(taken), unit: ingredient.unit))
             }
         }
+        // An opened pack keeps only so long, whatever the date on it said.
+        for snapshot in snapshots {
+            guard let item = PantryStock.item(id: snapshot.id, in: context),
+                  let size = PackSizes.pack(forKey: item.normalizedName) else { continue }
+            let opened = PantryExpiry.useBy(addedAt: now, keepDays: size.openedKeepDays)
+            item.useBy = min(item.useBy ?? opened, opened)
+        }
         meal.cookedAt = now
         return CookRecord(mealID: meal.persistentModelID, snapshots: snapshots, used: used, cookedAt: now)
     }
