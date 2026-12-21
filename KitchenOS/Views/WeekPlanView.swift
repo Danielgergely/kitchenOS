@@ -93,6 +93,14 @@ struct WeekPlanView: View {
                 }
             }
 
+            if planSource == .mine || !isInSharedPlan, let start = leftoverWindowStart {
+                LeftoversPanel(start: start) { recipe, slot in
+                    withAnimation(.spring()) {
+                        assignRecipeToPlan(recipe: recipe, type: slot.type, date: slot.date)
+                    }
+                }
+            }
+
             GeometryReader { geometry in
                 let columnSpacing: CGFloat = 4
                 let totalSpacing = columnSpacing * CGFloat(viewMode.rawValue - 1)
@@ -335,6 +343,14 @@ struct WeekPlanView: View {
         cookedToastTask?.cancel()
         withAnimation(.spring()) { cookedMessage = nil }
         pantry.clearUndo()
+    }
+
+    /// The leftover panel looks 7 days ahead from today, or from the shown week when it's later; nil for past weeks.
+    var leftoverWindowStart: Date? {
+        let today = Calendar.current.startOfDay(for: Date())
+        let visible = dates(for: selectedPage).map { Calendar.current.startOfDay(for: $0) }
+        guard let first = visible.first, let last = visible.last, last >= today else { return nil }
+        return max(first, today)
     }
 
     func plan(for date: Date) -> Day? {

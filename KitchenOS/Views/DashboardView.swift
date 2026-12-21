@@ -27,6 +27,8 @@ struct DashboardView: View {
     @Query private var allMeals: [PlannedMeal]
     @Query(filter: #Predicate<ShoppingItem> { $0.isChecked == false })
     private var pendingShoppingItems: [ShoppingItem]
+    @Query private var pantryItems: [PantryItem]
+    @Query private var preferences: [UserPreferences]
     
     var isSidebarOpen: Bool
     @State private var widgetLayout: [DashboardSlot] = Array(repeating: .empty, count: 9)
@@ -134,6 +136,10 @@ struct DashboardView: View {
         case .habits: CookingHabitsWidget(meals: allMeals, size: size)
         case .shopping: ShoppingListWidget(items: pendingShoppingItems, size: size)
         case .totalRecipes: TotalRecipesWidget(recipeCount: allRecipes.count, size: size)
+        case .leftoverScore:
+            LeftoverScoreWidget(report: LeftoverReport.build(start: Date(), meals: allMeals, pantry: pantryItems,
+                                                             recipes: allRecipes, preferences: preferences.first),
+                                size: size)
         }
     }
     
