@@ -12,6 +12,7 @@ enum DashboardWidget: String, CaseIterable, Identifiable, Codable {
     case totalRecipes = "Total Recipes"
     case leftoverScore = "Leftover Score"
     case useSoon = "Use Soon"
+    case household = "Household"
     
     var id: String { self.rawValue }
     
@@ -24,6 +25,7 @@ enum DashboardWidget: String, CaseIterable, Identifiable, Codable {
         case .totalRecipes: return "book.pages.fill"
         case .leftoverScore: return "takeoutbag.and.cup.and.straw.fill"
         case .useSoon: return "clock.badge.exclamationmark"
+        case .household: return "person.3.fill"
         }
     }
 }

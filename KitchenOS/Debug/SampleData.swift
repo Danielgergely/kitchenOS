@@ -50,12 +50,18 @@ enum SampleData {
         let salmon = recipe("Baked Salmon with Potatoes", minutes: 45, servings: 2, [("Salmon fillet", 300, .g, .seaFood), ("Potatoes", 600, .g, .produce), ("Lemon", 1, .piece, .produce)])
         let tacos = recipe("Black Bean Tacos", minutes: 25, servings: 4, [("Tortillas", 8, .piece, .bakery), ("Black beans", 400, .g, .cannedFoodsAndSoups), ("Avocado", 2, .piece, .produce)])
 
+        let limone = recipe("Pasta al Limone", minutes: 20, servings: 4, [("Spaghetti", 400, .g, .pastaRiceAndBeans), ("Lemon", 2, .piece, .produce), ("Parmesan", 80, .g, .diary)])
         _ = recipe("Lemon Cheesecake", minutes: 60, servings: 8, type: .desert, [("Cream cheese", 400, .g, .diary), ("Lemon", 2, .piece, .produce), ("Digestive biscuits", 200, .g, .bakery)])
         _ = recipe("Garlic Bread", minutes: 15, servings: 4, type: .side, [("Baguette", 1, .piece, .bakery), ("Butter", 80, .g, .diary), ("Garlic", 4, .piece, .produce)])
         _ = recipe("Bruschetta", minutes: 15, servings: 4, type: .starter, [("Tomato", 4, .piece, .produce), ("Baguette", 1, .piece, .bakery), ("Basil", 1, .pack, .produce)])
 
         // (day offset, [(slot, recipe or custom title, cooking type)])
         let plan: [(Int, [(MealType, Recipe?, String?, CookingType)])] = [
+            (-9, [(.dinner, limone, nil, .homeCooked)]),
+            (-6, [(.dinner, limone, nil, .homeCooked)]),
+            (-4, [(.dinner, salmon, nil, .homeCooked)]),
+            (-3, [(.dinner, tacos, nil, .homeCooked)]),
+            (-2, [(.dinner, curry, nil, .homeCooked)]),
             (-1, [(.dinner, pasta, nil, .homeCooked)]),
             (0, [(.breakfast, porridge, nil, .homeCooked), (.lunch, salad, nil, .homeCooked), (.dinner, curry, nil, .homeCooked)]),
             (1, [(.lunch, nil, "Leftovers", .leftovers), (.dinner, salmon, nil, .homeCooked), (.snack, nil, "Apple and nuts", .homeCooked)]),
@@ -72,6 +78,22 @@ enum SampleData {
                 if recipe != nil, slot == .dinner, offset == 0 { meal.guestCount = 4; meal.makesExtra = true }
                 day.plannedMeals?.append(meal)
             }
+        }
+
+        // Household: Mia's last 👍 was six days ago (Pasta al Limone, twice).
+        let me = HouseholdMember(id: HouseholdMember.meID, name: "Me", color: .blue, isMe: true)
+        let mia = HouseholdMember(name: "Mia", emoji: "🦊", color: .orange, sortOrder: 1)
+        let leo = HouseholdMember(name: "Leo", color: .green, sortOrder: 2)
+        [me, mia, leo].forEach(context.insert)
+        let votes: [(Int, [(HouseholdMember, Int)])] = [
+            (-9, [(mia, 1), (me, 1)]), (-6, [(mia, 1), (leo, -1)]), (-4, [(mia, -1), (me, 1), (leo, 1)]),
+            (-3, [(mia, -1), (leo, 1), (me, 1)]), (-2, [(leo, 1), (me, -1)]), (-1, [(mia, -1), (leo, 1), (me, 1)]),
+        ]
+        let days = (try? context.fetch(FetchDescriptor<Day>())) ?? []
+        for (offset, entries) in votes {
+            guard let date = cal.date(byAdding: .day, value: offset, to: today),
+                  let meal = days.first(where: { cal.isDate($0.date, inSameDayAs: date) })?.meal(for: .dinner) else { continue }
+            for (member, value) in entries { HouseholdStore.setVote(value, member: member.id, on: meal, in: context) }
         }
 
         let list: [(String, Double, Unit, Bool, Bool)] = [

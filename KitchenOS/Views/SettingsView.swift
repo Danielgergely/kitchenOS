@@ -23,8 +23,10 @@ struct SettingsView: View {
     private let pantry = PantryService.shared
     @Query private var allRecipes: [Recipe]
     @Query private var allBooks: [RecipeBook]
+    @Query private var members: [HouseholdMember]
 
     @State private var showingPreferencesSheet = false
+    @State private var showsHousehold = false
 
     @AppStorage("remindersListName") private var remindersListName: String = "MealOS"
     @AppStorage(RecipeLanguage.storageKey) private var recipeLanguageRaw: String = RecipeLanguage.automatic.rawValue
@@ -82,6 +84,22 @@ struct SettingsView: View {
                             .foregroundStyle(.primary)
                     }
                 }
+
+                Section {
+                    NavigationLink {
+                        HouseholdSettingsView()
+                    } label: {
+                        LabeledContent {
+                            Text("\(HouseholdStore.roster(members).count)")
+                        } label: {
+                            Label("Household", systemImage: "person.3")
+                        }
+                    }
+                }
+                .navigationDestination(isPresented: $showsHousehold) { HouseholdSettingsView() }
+                #if DEBUG
+                .onAppear { if SampleData.screen == "household" { showsHousehold = true } }
+                #endif
 
                 aiEngineSection
 

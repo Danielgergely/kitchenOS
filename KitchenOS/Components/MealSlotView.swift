@@ -33,6 +33,11 @@ struct MealSlotView: View {
     /// One-day-per-page layout on compact width: a full-width card with an actions menu.
     var isCompact = false
 
+    /// Household members, for the 👍/👎 chips.
+    var members: [HouseholdMember] = []
+    /// Opens "How was it?"; nil for meals that haven't happened yet.
+    var onVote: (() -> Void)? = nil
+
     @State private var showingRatingPopover = false
 
     var body: some View {
@@ -65,6 +70,7 @@ struct MealSlotView: View {
             rating: meal.ratingGiven,
             isCooked: meal.cookedAt != nil,
             imageOpacity: cooking == .leftovers ? 0.4 : 1,
+            votes: VoteChips(meal: meal, members: members, showsFaces: true),
             onTap: onTap
         ) { actions }
     }
@@ -128,6 +134,8 @@ struct MealSlotView: View {
                                 }
                                 .padding(.bottom, 2)
                             }
+
+                            VoteChips(meal: meal, members: members, onImage: hasImage(meal))
                             
                             HStack(spacing: 4) {
                                 if meal.cookingType == .eatingOut {
@@ -181,6 +189,12 @@ struct MealSlotView: View {
     
     @ViewBuilder
     private var actions: some View {
+        if let onVote {
+            Button(action: onVote) {
+                Label("How Was It?", systemImage: "hand.thumbsup")
+            }
+        }
+
         if let onCooked {
             Button {
                 onCooked()

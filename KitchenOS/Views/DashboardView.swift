@@ -31,6 +31,7 @@ struct DashboardView: View {
     private var pendingShoppingItems: [ShoppingItem]
     @Query private var pantryItems: [PantryItem]
     @Query private var preferences: [UserPreferences]
+    @Query private var members: [HouseholdMember]
     
     var isSidebarOpen: Bool
     @State private var widgetLayout: [DashboardSlot] = Array(repeating: .empty, count: 9)
@@ -239,10 +240,13 @@ struct DashboardView: View {
         case .totalRecipes: TotalRecipesWidget(recipeCount: allRecipes.count, size: size)
         case .leftoverScore:
             LeftoverScoreWidget(report: LeftoverReport.build(start: Date(), meals: allMeals, pantry: pantryItems,
-                                                             recipes: allRecipes, preferences: preferences.first),
+                                                             recipes: allRecipes, preferences: preferences.first,
+                                                             household: HouseholdStore.taste(members: members, meals: allMeals)),
                                 size: size)
         case .useSoon:
             UseSoonWidget(items: PantryStock.useSoon(pantryItems), isPantryEmpty: pantryItems.isEmpty, size: size)
+        case .household:
+            HouseholdWidget(size: size)
         }
     }
     
@@ -279,6 +283,14 @@ struct DashboardView: View {
     }
     
     private func loadLayout() {
+        #if DEBUG
+        if SampleData.screen == "householdWidget" {
+            widgetLayout = Self.defaultLayout
+            widgetLayout[0] = .widget(type: .household, size: isCompact ? .small : .medium)
+            widgetLayout[1] = isCompact ? widgetLayout[1] : .spanned
+            return
+        }
+        #endif
         guard !layoutData.isEmpty else {
             widgetLayout = Self.defaultLayout
             return

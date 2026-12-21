@@ -55,6 +55,7 @@ struct WeekPlanView: View {
     // Centralized presentation state for My Plan
     @State private var recipeToNavigate: Recipe?
     @State private var mealForNotes: PlannedMeal?
+    @State private var mealForVote: PlannedMeal?
     @State private var isShowingRecipePicker = false
     @State private var selectedMealTypeForPicker: MealType?
     @State private var selectedDateForPicker: Date?
@@ -175,6 +176,9 @@ struct WeekPlanView: View {
         .sheet(item: $mealForNotes) { meal in
             MealNotesSheet(meal: meal)
         }
+        .sheet(item: $mealForVote) { meal in
+            MealVoteSheet(meal: meal)
+        }
         // My Plan recipe picker
         .sheet(isPresented: $isShowingRecipePicker) {
             RecipePickerSheet(
@@ -250,6 +254,12 @@ struct WeekPlanView: View {
             Text(sharedPlan.lostAccessMessage ?? "")
         }
         .onAppear {
+            #if DEBUG
+            if SampleData.screen == "vote", let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today) {
+                mealForVote = plan(for: yesterday)?.meal(for: .dinner)
+            }
+            if SampleData.screen == "pastDay" { dayOffset = -1 }
+            #endif
             Task {
                 await coordinator.refreshExistingShare()
                 // Restore: if a shared view was persisted but no share exists, fall back.
@@ -300,6 +310,11 @@ struct WeekPlanView: View {
             sharedBanners
 
             if planSource == .mine || !isInSharedPlan, let start = leftoverWindowStart {
+                FairnessHintView { recipe, slot in
+                    withAnimation(.spring()) {
+                        assignRecipeToPlan(recipe: recipe, type: slot.type, date: slot.date)
+                    }
+                }
                 LeftoversPanel(start: start) { recipe, slot in
                     withAnimation(.spring()) {
                         assignRecipeToPlan(recipe: recipe, type: slot.type, date: slot.date)
@@ -371,6 +386,13 @@ struct WeekPlanView: View {
                 Text(date.formatted("EEEE, d MMMM"))
                     .font(.title2.weight(.bold))
                     .accessibilityAddTraits(.isHeader)
+                if planSource == .mine || !isInSharedPlan, date == today {
+                    FairnessHintView(isCard: true) { recipe, slot in
+                        withAnimation(.spring()) {
+                            assignRecipeToPlan(recipe: recipe, type: slot.type, date: slot.date)
+                        }
+                    }
+                }
                 columnView(for: date, isPage: true)
                 if planSource == .mine || !isInSharedPlan, date >= today {
                     LeftoversPanel(start: date, isCard: true) { recipe, slot in
@@ -434,6 +456,7 @@ struct WeekPlanView: View {
                 onRecipeTapped: { recipeToNavigate = $0 },
                 onNotesTapped: { mealForNotes = $0 },
                 onCooked: { markCooked($0) },
+                onVote: { mealForVote = $0 },
                 onPickerTapped: { type, pickerDate in
                     selectedMealTypeForPicker = type
                     selectedDateForPicker = pickerDate
@@ -552,7 +575,10 @@ struct DayColumn: View {
     let onRecipeTapped: (Recipe) -> Void
     let onNotesTapped: (PlannedMeal) -> Void
     let onCooked: (PlannedMeal) -> Void
+    let onVote: (PlannedMeal) -> Void
     let onPickerTapped: (MealType, Date) -> Void
+
+    @Query private var members: [HouseholdMember]
 
     // MARK: - Save to Library
 
@@ -605,10 +631,13 @@ struct DayColumn: View {
                 ForEach(MealType.allCases, id: \.self) { type in
                     VStack(alignment: .leading, spacing: 8) {
                         SlotLabel(type: type)
-                        if plan?.meal(for: type) == nil {
-                            EmptySlotCard(slot: type) { onPickerTapped(type, date) }
-                        } else {
+                        if let meal = plan?.meal(for: type) {
                             slot(for: type)
+                            if MealTiming.hasHappened(type, on: date), HouseholdStore.resolvedVotes(meal).isEmpty {
+                                HowWasItRow { onVote(meal) }
+                            }
+                        } else {
+                            EmptySlotCard(slot: type) { onPickerTapped(type, date) }
                         }
                     }
                 }
@@ -681,7 +710,11 @@ struct DayColumn: View {
                 },
                 leftoverImageData: leftoverImage,
                 onMakesExtra: { planLeftoversTomorrow(after: type) },
-                isCompact: isPage
+                isCompact: isPage,
+                members: members,
+                onVote: plannedMeal.flatMap { meal -> (() -> Void)? in
+                    MealTiming.isVotable(on: date) ? { onVote(meal) } : nil
+                }
             )
         }
     }

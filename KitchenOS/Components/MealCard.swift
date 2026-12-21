@@ -18,6 +18,7 @@ struct MealCard<Actions: View>: View {
     var rating: Int?
     var isCooked = false
     var imageOpacity: Double = 1
+    var votes: VoteChips?
     let onTap: () -> Void
     @ViewBuilder var actions: () -> Actions
 
@@ -38,7 +39,7 @@ struct MealCard<Actions: View>: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
-                        if isCooked || rating != nil {
+                        if isCooked || rating != nil || votes != nil {
                             HStack(spacing: 6) {
                                 if isCooked {
                                     Label("Cooked", systemImage: "checkmark.circle.fill")
@@ -53,6 +54,7 @@ struct MealCard<Actions: View>: View {
                                     }
                                     .accessibilityLabel("\(rating) stars")
                                 }
+                                if let votes { votes }
                             }
                         }
                     }
