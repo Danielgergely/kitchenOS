@@ -556,9 +556,28 @@ struct DayColumn: View {
                 onCooked: plannedMeal.flatMap { meal -> (() -> Void)? in
                     PantryService.shared.canCook(meal) ? { onCooked(meal) } : nil
                 },
-                leftoverImageData: leftoverImage
+                leftoverImageData: leftoverImage,
+                onMakesExtra: { planLeftoversTomorrow(after: type) }
             )
         }
+    }
+}
+
+extension DayColumn {
+    /// Fills tomorrow's lunch with "Leftovers" when it's free (dinner leftovers become lunch).
+    func planLeftoversTomorrow(after type: MealType) {
+        guard let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: date) else { return }
+        let slot: MealType = type == .dinner ? .lunch : type
+        let day: Day
+        if let existing = getPlan(tomorrow) {
+            guard existing.meal(for: slot) == nil else { return }
+            day = existing
+        } else {
+            day = Day(date: Calendar.current.startOfDay(for: tomorrow))
+            modelContext.insert(day)
+        }
+        let meal = PlannedMeal(type: slot, day: day, title: CookingType.leftovers.rawValue, cookingType: .leftovers)
+        day.plannedMeals?.append(meal)
     }
 }
 

@@ -51,7 +51,8 @@ extension TransferRecipe {
             cookTime: recipe.prepTime.cookingTime,
             ingredients: (recipe.ingredients ?? []).map { TransferIngredient($0, includeImage: includeImages) },
             tags: (recipe.tags ?? []).map { TransferTag($0) },
-            bookId: recipe.book?.id
+            bookId: recipe.book?.id,
+            servings: recipe.servings
         )
     }
 }
@@ -104,6 +105,7 @@ extension TransferRecipe {
             tags: resolveTag.map { resolver in tags.map(resolver) } ?? []
         )
         recipe.sourceRecipeId = id
+        recipe.servings = servings
         return recipe
     }
 
@@ -137,7 +139,8 @@ extension TransferRecipe {
                 )
             },
             tags: tags,
-            bookId: bookId
+            bookId: bookId,
+            servings: servings
         )
     }
 }

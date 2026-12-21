@@ -27,6 +27,9 @@ final class Recipe {
     // Tracks the original recipe's ID when this is a copy saved from a shared plan
     var sourceRecipeId: UUID?
 
+    /// How many people the ingredient amounts feed; nil when unknown (amounts used as written).
+    var servings: Int?
+
     // Relationships
     @Relationship(inverse: \Tag.recipes)
     var tags: [Tag]? = []

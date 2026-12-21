@@ -31,6 +31,9 @@ final class PlannedMeal {
     /// Set by "Cooked": the pantry was deducted for this meal, so it never deducts twice.
     var cookedAt: Date?
 
+    /// "Make extra for tomorrow": shopping and cooking count the meal twice.
+    var makesExtra: Bool = false
+
     var displayTitle: String {
         if let recipeTitle = recipe?.title { return recipeTitle }
         if let customTitle = title, !customTitle.isEmpty { return customTitle }

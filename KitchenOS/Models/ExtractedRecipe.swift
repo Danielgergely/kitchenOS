@@ -14,12 +14,14 @@ nonisolated struct ExtractedRecipe: Codable, Sendable {
     let tags: [String]?
     let ingredients: [ExtractedIngredient]?
     let imageUrl: String?
+    /// From JSON-LD `recipeYield` or a "Serves 4" line; the Worker doesn't send it.
+    var servings: Int? = nil
 }
 
 extension ExtractedRecipe {
     func withImageURL(_ url: String) -> ExtractedRecipe {
         ExtractedRecipe(title: title, summary: summary, instructions: instructions,
                         prepTime: prepTime, cookTime: cookTime, type: type, tags: tags,
-                        ingredients: ingredients, imageUrl: url)
+                        ingredients: ingredients, imageUrl: url, servings: servings)
     }
 }

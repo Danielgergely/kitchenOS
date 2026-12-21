@@ -27,6 +27,9 @@ struct MealSlotView: View {
 
     var leftoverImageData: Data? = nil
 
+    /// Called after "Make Extra for Tomorrow" is switched on.
+    var onMakesExtra: (() -> Void)? = nil
+
     @State private var showingRatingPopover = false
     
     var body: some View {
@@ -93,6 +96,13 @@ struct MealSlotView: View {
                                 } else if let recipe = meal.recipe {
                                     Image(systemName: "clock")
                                     Text("\(recipe.prepTime.totalMinutes)m")
+                                    if let people = meal.guestCount {
+                                        Image(systemName: "person.fill")
+                                        Text("\(people)")
+                                    }
+                                    if meal.makesExtra {
+                                        Text("×2")
+                                    }
                                 }
                             }
                             .font(.system(size: 9, weight: .medium))
@@ -132,6 +142,21 @@ struct MealSlotView: View {
                     .foregroundStyle(.secondary)
             }
 
+            if let meal, meal.recipe != nil, (meal.cookingType ?? .homeCooked) == .homeCooked {
+                Picker(selection: peopleBinding(meal)) {
+                    Text("As in Recipe").tag(0)
+                    ForEach(1...12, id: \.self) { Text("\($0)").tag($0) }
+                } label: {
+                    Label(meal.guestCount.map { $0 == 1 ? "1 Person" : "\($0) People" } ?? "People",
+                          systemImage: "person.2")
+                }
+                .pickerStyle(.menu)
+
+                Toggle(isOn: makesExtraBinding(meal)) {
+                    Label("Make Extra for Tomorrow", systemImage: "takeoutbag.and.cup.and.straw")
+                }
+            }
+
             if let meal = meal, meal.recipe != nil || meal.cookingType == .eatingOut {
                 Button {
                     showingRatingPopover = true
@@ -169,6 +194,17 @@ struct MealSlotView: View {
         }
     }
     
+    private func peopleBinding(_ meal: PlannedMeal) -> Binding<Int> {
+        Binding(get: { meal.guestCount ?? 0 }, set: { meal.guestCount = $0 > 0 ? $0 : nil })
+    }
+
+    private func makesExtraBinding(_ meal: PlannedMeal) -> Binding<Bool> {
+        Binding(get: { meal.makesExtra }, set: { value in
+            meal.makesExtra = value
+            if value { onMakesExtra?() }
+        })
+    }
+
     private func hasImage(_ meal: PlannedMeal) -> Bool {
         return meal.recipe?.image != nil
     }

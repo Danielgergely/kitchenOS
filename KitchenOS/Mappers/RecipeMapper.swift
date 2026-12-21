@@ -16,6 +16,7 @@ struct DraftRecipe {
     let prepTime: PreparationTime
     let ingredients: [Ingredient]
     let tags: [Tag]
+    var servings: Int? = nil
 }
 
 struct RecipeMapper {
@@ -68,7 +69,8 @@ struct RecipeMapper {
             type: type,
             prepTime: prepTime,
             ingredients: ingredients,
-            tags: tags
+            tags: tags,
+            servings: extracted.servings.flatMap { $0 > 0 ? $0 : nil }
         )
     }
 }

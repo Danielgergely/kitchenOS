@@ -78,7 +78,8 @@ nonisolated enum RecipeTextParser {
             type: nil,
             tags: nil,
             ingredients: ingredients(from: ingredientLines).map(RecipeJSONLDExtractor.parseIngredient),
-            imageUrl: nil
+            imageUrl: nil,
+            servings: servings(in: allText)
         )
     }
 
@@ -213,6 +214,23 @@ nonisolated enum RecipeTextParser {
         "kochzeit", "garzeit", "temps de cuisson", "cuisson", "tempo di cottura", "cottura",
         "tiempo de cocción", "cocción", "kooktijd", "baktijd",
     ]
+
+    /// "Serves 4", "Für 4 Personen", "4 portions", "Pour 6 personnes".
+    static func servings(in text: String) -> Int? {
+        let lower = text.lowercased()
+        let patterns = [
+            "\\b(\\d{1,2})\\s*(?:servings|portions?|portionen|personen|persons|people|personnes|pers\\.)",
+            "(?:serves|servings|portionen|portions?|yield)\\D{0,6}?(\\d{1,2})\\b",
+        ]
+        let ns = lower as NSString
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: lower, range: NSRange(location: 0, length: ns.length)),
+                  let value = Int(ns.substring(with: match.range(at: 1))), (1...100).contains(value) else { continue }
+            return value
+        }
+        return nil
+    }
 
     /// The first "<label> … 1 h 20 min" in the text, in minutes.
     private static func minutes(in text: String, labels: [String]) -> Int? {

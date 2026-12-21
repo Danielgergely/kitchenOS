@@ -20,6 +20,8 @@ struct RecipeEditorSheet: View {
     @State private var instructions = ""
     @State private var prepTime = 15
     @State private var cookTime = 20
+    /// 0 = not set.
+    @State private var servings = 0
     @State private var selectedType: FoodType = .mainDish
     
     @Query(sort: \RecipeBook.title) private var books: [RecipeBook]
@@ -181,6 +183,12 @@ struct RecipeEditorSheet: View {
                     }
                 }
                 
+                Section {
+                    Stepper(value: $servings, in: 0...30) {
+                        LabeledContent("Servings", value: servings == 0 ? "Not set" : "\(servings)")
+                    }
+                }
+
                 Section("Timing (Minutes)") {
                     HStack {
                         Text("Prep")
@@ -380,6 +388,7 @@ struct RecipeEditorSheet: View {
                     instructions = recipe.instructions
                     prepTime = recipe.prepTime.prepTime
                     cookTime = recipe.prepTime.cookingTime
+                servings = recipe.servings ?? 0
                     selectedType = recipe.type
                     selectedImageData = recipe.image
                     selectedBook = recipe.book
@@ -426,6 +435,7 @@ struct RecipeEditorSheet: View {
             existingRecipe.type = selectedType
             existingRecipe.prepTime = PreparationTime(prepTime: prepTime, cookingTime: cookTime)
             existingRecipe.book = selectedBook
+            existingRecipe.servings = servings > 0 ? servings : nil
             existingRecipe.tags = tempTags
             
             existingRecipe.ingredients?.forEach{modelContext.delete($0)}
@@ -443,6 +453,7 @@ struct RecipeEditorSheet: View {
                 tags: tempTags
             )
             newRecipe.book = selectedBook
+            newRecipe.servings = servings > 0 ? servings : nil
             modelContext.insert(newRecipe)
         }
         dismiss()
@@ -501,6 +512,7 @@ struct RecipeEditorSheet: View {
         selectedType = draft.type
         tempTags = draft.tags
         tempIngredients = draft.ingredients
+        if let extracted = draft.servings { servings = extracted }
         if let coverImageData { selectedImageData = coverImageData }
     }
     

@@ -83,11 +83,23 @@ nonisolated enum RecipeJSONLDExtractor {
             type: nil,                                  // schema categories don't map cleanly; let user pick
             tags: nil,
             ingredients: ingredients.isEmpty ? nil : ingredients,
-            imageUrl: image
+            imageUrl: image,
+            servings: servings(fromYield: node["recipeYield"])
         )
     }
 
     // MARK: - Field parsers
+
+    /// recipeYield: 4, "4", "4 servings", "Serves 4-6" or an array of those. The first number wins.
+    static func servings(fromYield any: Any?) -> Int? {
+        if let number = any as? NSNumber { return valid(number.intValue) }
+        if let array = any as? [Any] { return array.lazy.compactMap { servings(fromYield: $0) }.first }
+        guard let text = any as? String,
+              let range = text.range(of: "\\d+", options: .regularExpression) else { return nil }
+        return valid(Int(text[range]) ?? 0)
+    }
+
+    private static func valid(_ servings: Int) -> Int? { (1...100).contains(servings) ? servings : nil }
 
     /// recipeInstructions may be a string, an array of strings, an array of
     /// HowToStep objects ({text}), or HowToSection objects containing nested steps.

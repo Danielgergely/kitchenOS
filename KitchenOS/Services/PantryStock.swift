@@ -308,8 +308,19 @@ struct CookRecord {
 
 enum PantryCooking {
 
-    /// 1 until recipes carry a serving count; the parameter keeps call sites ready for it.
-    static func scale(for meal: PlannedMeal) -> Double { 1 }
+    /// The one portion rule shopping, cooking and the leftover planner share.
+    static func scale(for meal: PlannedMeal) -> Double {
+        scale(servings: meal.recipe?.servings, people: meal.guestCount, makesExtra: meal.makesExtra)
+    }
+
+    /// People ÷ servings when both are known, else 1 (recipe as written); doubled for "make extra".
+    static func scale(servings: Int?, people: Int?, makesExtra: Bool) -> Double {
+        var factor = 1.0
+        if let servings, servings > 0, let people, people > 0 {
+            factor = Double(people) / Double(servings)
+        }
+        return makesExtra ? factor * 2 : factor
+    }
 
     /// Deducts the meal's recipe from the pantry. nil when it has no recipe or was already cooked.
     static func cook(_ meal: PlannedMeal, in context: ModelContext, now: Date = Date(),

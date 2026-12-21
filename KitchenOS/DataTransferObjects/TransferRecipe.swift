@@ -19,8 +19,9 @@ struct TransferRecipe: Codable {
     let ingredients: [TransferIngredient]
     let tags: [TransferTag]
     let bookId: UUID?
+    let servings: Int?
 
-    init(id: UUID = UUID(), title: String, summary: String, instructions: String, imageData: Data?, typeRawValue: String, prepTime: Int, cookTime: Int, ingredients: [TransferIngredient], tags: [TransferTag], bookId: UUID?) {
+    init(id: UUID = UUID(), title: String, summary: String, instructions: String, imageData: Data?, typeRawValue: String, prepTime: Int, cookTime: Int, ingredients: [TransferIngredient], tags: [TransferTag], bookId: UUID?, servings: Int? = nil) {
         self.id = id
         self.title = title
         self.summary = summary
@@ -32,10 +33,11 @@ struct TransferRecipe: Codable {
         self.ingredients = ingredients
         self.tags = tags
         self.bookId = bookId
+        self.servings = servings
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, summary, instructions, imageData, typeRawValue, prepTime, cookTime, ingredients, tags, bookId
+        case id, title, summary, instructions, imageData, typeRawValue, prepTime, cookTime, ingredients, tags, bookId, servings
     }
 
     // `id` was added after some store JSON was published — default to a new UUID when absent.
@@ -52,5 +54,6 @@ struct TransferRecipe: Codable {
         ingredients = try c.decode([TransferIngredient].self, forKey: .ingredients)
         tags = try c.decode([TransferTag].self, forKey: .tags)
         bookId = try? c.decode(UUID.self, forKey: .bookId)
+        servings = try? c.decode(Int.self, forKey: .servings)
     }
 }
