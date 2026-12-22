@@ -54,6 +54,7 @@ struct CookModeView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             #if DEBUG
+            currentStep = UserDefaults.standard.integer(forKey: "debugStep")
             if SampleData.screen == "cook", UserDefaults.standard.bool(forKey: "debugIngredients") { showsIngredients = true }
             #endif
         }

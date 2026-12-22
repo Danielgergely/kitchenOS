@@ -228,6 +228,7 @@ struct RecipeLibraryView: View {
             }
             .padding(.horizontal)
         }
+        .clipped()
     }
 
     private var scopePicker: some View {

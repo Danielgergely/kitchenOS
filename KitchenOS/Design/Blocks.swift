@@ -157,7 +157,8 @@ struct ChipPicker<Value: Hashable>: View {
             }
             .padding(.horizontal, 16)
         }
-        .scrollClipDisabled()
+        // Else the chips run under the folded Duo's side bar.
+        .clipped()
     }
 }
 
