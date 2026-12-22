@@ -16,7 +16,7 @@ struct FilterSelectorPopover: View {
     
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 // Food types
                 if let selectedFoodTypesBinding = selectedFoodTypes {
                     Section("Food Types") {

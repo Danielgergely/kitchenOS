@@ -36,7 +36,7 @@ struct RecipeBookEditorSheet: View {
     
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 // --- IMAGE SELECTOR SECTION ---
                 Section {
                     HStack {
@@ -49,11 +49,11 @@ struct RecipeBookEditorSheet: View {
                                     .resizable()
                                     .scaledToFill()
                                     .frame(width: 160, height: 160)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                                     .shadow(radius: 4)
                             } else {
-                                RoundedRectangle(cornerRadius: 16)
-                                    .fill(Color(uiColor: .secondarySystemBackground))
+                                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                                    .fill(Theme.raised)
                                     .frame(width: 160, height: 160)
                                     .overlay {
                                         VStack(spacing: 8) {
@@ -104,7 +104,7 @@ struct RecipeBookEditorSheet: View {
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .center)
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(Theme.ink)
                         }
                         .disabled(isPublishing)
                         

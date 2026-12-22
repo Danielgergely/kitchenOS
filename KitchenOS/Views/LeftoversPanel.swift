@@ -11,8 +11,6 @@ import SwiftData
 
 struct LeftoversPanel: View {
     let start: Date
-    /// Compact width: a rounded card inside a page instead of a full-width bar.
-    var isCard = false
     let onPlan: (Recipe, LeftoverSuggester.Slot) -> Void
 
     @Query private var meals: [PlannedMeal]
@@ -25,7 +23,6 @@ struct LeftoversPanel: View {
     @State private var packSizeKey: PackSizeTarget?
     /// Bumped when a pack size changes; overrides live in UserDefaults, which SwiftUI doesn't observe.
     @State private var packSizeVersion = 0
-    @State private var listHeight: CGFloat = 0
 
     var body: some View {
         let report = makeReport()
@@ -33,31 +30,19 @@ struct LeftoversPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 header(report)
                 if isExpanded {
-                    // The list is as tall as its rows up to a cap; a bare ScrollView would take the cap.
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(report.leftovers) { leftover in
-                                row(leftover, suggestions: report.suggestions(for: leftover))
-                            }
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(report.leftovers) { leftover in
+                            row(leftover, suggestions: report.suggestions(for: leftover))
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                     }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .frame(height: listHeight > 0 ? min(listHeight, 220) : nil)
+                    .padding(.bottom, 8)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, isCard ? 12 : 10)
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                if isCard {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                } else {
-                    Rectangle().fill(.bar)
-                }
-            }
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.blockRadius, style: .continuous))
             .sheet(item: $packSizeKey) { target in
                 PackSizeSheet(target: target) { packSizeVersion += 1 }
             }
@@ -76,18 +61,16 @@ struct LeftoversPanel: View {
             withAnimation(.snappy) { isExpanded.toggle() }
         } label: {
             HStack {
-                Label(report.leftovers.isEmpty ? "Nothing left over" : "Leftovers", systemImage: "takeoutbag.and.cup.and.straw")
-                    .font(.subheadline.weight(.semibold))
-                if !report.leftovers.isEmpty {
-                    Text("\(report.leftovers.count)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                Text(report.leftovers.isEmpty ? "Nothing left over" : "\(report.leftovers.count) left over")
+                    .font(.block(.headline))
                 Spacer()
                 if let score = report.result.score {
                     Text("Score \(score)")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(.block(.subheadline, .bold))
+                        .foregroundStyle(Theme.onBright)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Theme.green, in: Capsule())
                 }
                 if !report.leftovers.isEmpty {
                     Image(systemName: "chevron.down")
@@ -95,6 +78,7 @@ struct LeftoversPanel: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -105,20 +89,20 @@ struct LeftoversPanel: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(LeftoverText.line(leftover))
-                    .font(.subheadline)
+                    .font(.block(.subheadline, .bold))
                 ForEach(suggestions) { suggestion in
                     HStack(spacing: 8) {
                         Text("\(suggestion.title) · \(LeftoverText.slot(suggestion.slot))")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .font(.block(.footnote, .semibold))
+                            .foregroundStyle(Theme.muted)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
                         Button("Plan") {
                             guard let recipe = recipes.first(where: { $0.id == suggestion.recipeID }) else { return }
                             HapticManager.notification(type: .success)
                             onPlan(recipe, suggestion.slot)
                         }
-                        .font(.footnote.weight(.semibold))
-                        .buttonStyle(.borderless)
+                        .buttonStyle(PlanPillStyle())
                         .accessibilityLabel("Plan \(suggestion.title) for \(LeftoverText.slot(suggestion.slot))")
                     }
                 }
@@ -129,11 +113,27 @@ struct LeftoversPanel: View {
                     packSizeKey = PackSizeTarget(key: leftover.key, name: leftover.name)
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
-                    .foregroundStyle(.secondary)
+                Image(systemName: "ellipsis").font(.body.weight(.heavy)).foregroundStyle(Theme.muted)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("More for \(leftover.name)")
         }
+    }
+}
+
+/// Small "Plan" pill inside hint cards, with a full-size touch area.
+struct PlanPillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.block(.subheadline))
+            .foregroundStyle(Theme.ground)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 36)
+            .background(Theme.ink, in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -154,7 +154,7 @@ struct PackSizeSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     HStack {
                         TextField("Amount", value: $amount, format: .number)

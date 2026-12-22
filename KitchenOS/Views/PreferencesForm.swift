@@ -15,7 +15,7 @@ struct PreferencesForm: View {
     private var dislikesBinding: Binding<String> { arrayBinding(for: \.dislikedIngredients) }
     
     var body: some View {
-        Form(content: {
+        ThemedForm(content: {
             Section(header: Text("Diet & Health"), footer: Text("These hard constraints are always respected by the AI.")) {
                 Picker("Dietary Preference", selection: $profile.dietaryPreferences) {
                     ForEach(DietaryPreference.allCases, id: \.self) { diet in

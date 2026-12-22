@@ -11,18 +11,12 @@ internal import EventKit
 struct ShoppingListView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(PantryService.self) private var pantry
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var isWide = false
     @Query(sort: \ShoppingItem.createdAt, order: .forward) private var items: [ShoppingItem]
 
     @State private var planSummary: ShoppingListBuilder.Summary?
     @State private var showsAtHome = false
 
-    private var progressText: String {
-        let bought = toBuy.filter { $0.isChecked }.count
-        return toBuy.isEmpty ? "" : "\(bought) of \(toBuy.count) bought"
-    }
-
-    private var isCompact: Bool { sizeClass == .compact }
     private var toBuy: [ShoppingItem] { items.filter { !$0.coveredByPantry } }
 
     /// Store-walk order: fresh first, then shelves, then everything else.
@@ -43,6 +37,7 @@ struct ShoppingListView: View {
 
     @State private var exportResult: RemindersService.ExportResult?
     @State private var showExportAlert = false
+    @State private var confirmsClear = false
 
     private var allSelected: Bool {
         !toBuy.isEmpty && toBuy.allSatisfy { $0.isChecked }
@@ -50,43 +45,32 @@ struct ShoppingListView: View {
     
     var body: some View {
         NavigationStack {
-            List {
+            Group {
                 if items.isEmpty {
                     ContentUnavailableView {
-                        Label("Empty List", systemImage: "cart")
+                        Label("Nothing to Buy", systemImage: "basket")
                     } description: {
                         Text("Add ingredients from your recipes to see them here.")
                     } actions: {
-                        Button {
-                            addFromPlan()
-                        } label: {
-                            Label("Add Meals from Plan", systemImage: "calendar.badge.plus")
-                        }
-                        .buttonStyle(.borderedProminent)
+                        Button { addFromPlan() } label: { Label("Add Meals from Plan", systemImage: "calendar.badge.plus") }
+                            .buttonStyle(.blockCompact)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if isWide {
+                    HStack(alignment: .top, spacing: 4) {
+                        progressBlock(isTall: true).frame(width: 300).padding(.leading, 16).padding(.top, 8)
+                        list
+                    }
+                    .frame(maxWidth: 1180)
+                    .frame(maxWidth: .infinity)
                 } else {
-                    ForEach(sections, id: \.title) { section in
-                        Section(section.title) {
-                            ForEach(section.items) { item in
-                                row(item)
-                            }
-                        }
-                    }
-
-                    if !atHome.isEmpty {
-                        Section {
-                            DisclosureGroup("Already at home (\(atHome.count))", isExpanded: $showsAtHome) {
-                                ForEach(atHome) { item in
-                                    LabeledContent(item.name, value: item.unit.quantity(item.amount))
-                                }
-                                .onDelete { deleteItems(offsets: $0, from: atHome) }
-                            }
-                        }
-                    }
+                    list
                 }
             }
-            .navigationTitle("Shopping List")
-            .navigationSubtitle(progressText)
+            .themedGround()
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 700 } action: { isWide = $0 }
+            .navigationTitle("Shopping")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar { listToolbar }
             .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
                 Task { @MainActor in
@@ -98,6 +82,11 @@ struct ShoppingListView: View {
                 Task { @MainActor in
                     let checked = RemindersService.shared.syncItemsWithReminders(items: items)
                     pantry.syncCheckedShoppingItems(checked, in: modelContext)
+                }
+            }
+            .confirmationDialog("Clear the whole list?", isPresented: $confirmsClear, titleVisibility: .visible) {
+                Button("Clear List", role: .destructive) {
+                    withAnimation { items.forEach(modelContext.delete) }
                 }
             }
             .alert("Added from the week plan", isPresented: Binding(
@@ -126,70 +115,81 @@ struct ShoppingListView: View {
     }
 
 
+    private var list: some View {
+        List {
+            if !isWide {
+                progressBlock(isTall: false)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            ForEach(sections, id: \.title) { section in
+                Section {
+                    ForEach(section.items) { row($0) }
+                } header: {
+                    Text(section.title).font(.block(.subheadline, .bold)).foregroundStyle(Theme.muted).textCase(nil)
+                }
+                .listRowBackground(Theme.card)
+            }
+            if !atHome.isEmpty {
+                Section {
+                    DisclosureGroup(isExpanded: $showsAtHome) {
+                        ForEach(atHome) { item in
+                            LabeledContent(item.name, value: item.unit.quantity(item.amount))
+                        }
+                        .onDelete { deleteItems(offsets: $0, from: atHome) }
+                    } label: {
+                        Text("Already at home (\(atHome.count))").font(.block(.body, .bold))
+                    }
+                }
+                .listRowBackground(Theme.card)
+            }
+        }
+        .listSectionSpacing(14)
+        .scrollContentBackground(.hidden)
+    }
+
+    /// "8 to go" with the bar; beside the list on wide screens.
+    private func progressBlock(isTall: Bool) -> some View {
+        let left = toBuy.filter { !$0.isChecked }.count
+        let bought = toBuy.count - left
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(left == 0 ? "All done" : "\(left) to go")
+                .font(.block(.largeTitle, .black))
+                .contentTransition(.numericText())
+            BlockProgress(value: toBuy.isEmpty ? 1 : Double(bought) / Double(toBuy.count))
+            Text("\(bought) of \(toBuy.count) bought").font(.block(.subheadline, .bold))
+        }
+        .foregroundStyle(Theme.onBright)
+        .padding(20)
+        .frame(maxWidth: .infinity, minHeight: isTall ? 240 : nil, alignment: .bottomLeading)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Theme.green, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .animation(.snappy, value: left)
+        .accessibilityElement(children: .combine)
+    }
+
     @ToolbarContentBuilder
     private var listToolbar: some ToolbarContent {
-                if isCompact {
-                    ToolbarItem(placement: .primaryAction) {
-                        Menu {
-                            Button { addFromPlan() } label: {
-                                Label("Add Meals from Plan", systemImage: "calendar.badge.plus")
-                            }
-                            if !items.isEmpty {
-                                Button { toggleSelectAll() } label: {
-                                    Label(allSelected ? "Deselect All" : "Select All",
-                                          systemImage: allSelected ? "circle" : "checkmark.circle")
-                                }
-                                Button { combineDuplicates() } label: {
-                                    Label("Combine Duplicates", systemImage: "arrow.triangle.merge")
-                                }
-                                Button { exportToReminders() } label: {
-                                    Label("Export to Reminders", systemImage: "square.and.arrow.up")
-                                }
-                                Divider()
-                                Button(role: .destructive) { clearCheckedItems() } label: {
-                                    Label("Clear Checked", systemImage: "trash")
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                        }
-                        .accessibilityLabel("List actions")
+        ToolbarItem(placement: .primaryAction) {
+            Button("Add Meals from Plan", systemImage: "calendar.badge.plus") { addFromPlan() }
+        }
+        if !items.isEmpty {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button { toggleSelectAll() } label: {
+                        Label(allSelected ? "Deselect All" : "Select All", systemImage: allSelected ? "circle" : "checkmark.circle")
                     }
-                } else {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button {
-                        addFromPlan()
-                    } label: {
-                        Label("Add Meals from Plan", systemImage: "calendar.badge.plus")
-                    }
-
-                    if !items.isEmpty {
-                        Button {
-                            toggleSelectAll()
-                        } label: {
-                            Label(allSelected ? "Deselect All" : "Select All",
-                                  systemImage: allSelected ? "checkmark.circle.badge.xmark" : "checkmark.circle.badge.questionmark")
-                        }
-                        Button {
-                            combineDuplicates()
-                        } label: {
-                            Label("Combine Duplicates", systemImage: "arrow.triangle.merge")
-                        }
-
-                        Button {
-                            exportToReminders()
-                        } label: {
-                            Label("Export", systemImage: "square.and.arrow.up")
-                        }
-
-                        Button(role: .destructive) {
-                            clearCheckedItems()
-                        } label: {
-                            Label("Clear Checked", systemImage: "trash")
-                        }
-                    }
+                    Button("Combine Duplicates", systemImage: "arrow.triangle.merge") { combineDuplicates() }
+                    Button("Export to Reminders", systemImage: "square.and.arrow.up") { exportToReminders() }
+                    Divider()
+                    Button("Clear Checked", systemImage: "trash", role: .destructive) { clearCheckedItems() }
+                    Button("Clear List", systemImage: "trash.slash", role: .destructive) { confirmsClear = true }
+                } label: {
+                    Label("List actions", systemImage: "ellipsis")
                 }
-                }
+            }
+        }
     }
 
     private func row(_ item: ShoppingItem) -> some View {
@@ -197,23 +197,24 @@ struct ShoppingListView: View {
             item.isChecked.toggle()
             pantry.syncCheckedShoppingItems([item], in: modelContext)
         } label: {
-            HStack(spacing: 16) {
-                Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
-                    .foregroundStyle(item.isChecked ? Color.green : Color.secondary)
-                    .frame(width: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name)
-                        .font(.headline)
-                        .strikethrough(item.isChecked)
-                        .foregroundStyle(item.isChecked ? .secondary : .primary)
-                    Text(item.unit.quantity(item.amount))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
+            HStack(spacing: 14) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(item.isChecked ? Theme.green : Color.clear)
+                    .strokeBorder(item.isChecked ? Theme.green : Theme.outline, lineWidth: 2.5)
+                    .frame(width: 30, height: 30)
+                    .overlay {
+                        if item.isChecked { Image(systemName: "checkmark").font(.subheadline.weight(.black)).foregroundStyle(Theme.onBright) }
+                    }
+                Text(item.name)
+                    .font(.block(.body, .bold))
+                    .strikethrough(item.isChecked)
+                    .foregroundStyle(item.isChecked ? Theme.muted : Theme.ink)
+                Spacer(minLength: 8)
+                Text(item.unit.quantity(item.amount))
+                    .font(.block(.subheadline, .medium))
+                    .foregroundStyle(Theme.muted)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

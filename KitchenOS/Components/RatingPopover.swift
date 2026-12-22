@@ -20,7 +20,7 @@ struct RatingPopover: View {
                 ForEach(1...5, id: \.self) { star in
                     Image(systemName: (meal.ratingGiven ?? 0) >= star ? "star.fill" : "star")
                         .font(.title)
-                        .foregroundStyle(.yellow)
+                        .foregroundStyle(Theme.yellow)
                         .contentShape(Rectangle())
                         .onTapGesture {
                             withAnimation(.spring) {

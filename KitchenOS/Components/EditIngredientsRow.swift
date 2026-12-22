@@ -20,7 +20,7 @@ struct EditIngredientsRow: View {
                 Button(role: .destructive, action: onDelete) {
                     Image(systemName: "minus.circle.fill")
                         .font(.title3)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Theme.warning)
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.borderless)

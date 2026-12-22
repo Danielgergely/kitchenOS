@@ -2,147 +2,139 @@
 //  MealCard.swift
 //  KitchenOS
 //
-//  Full-width meal rows for the one-day-per-page Week Plan on compact width.
+//  The meal block: slot colour, title, and the dish on a plate running off the right edge.
 //
 
 import SwiftUI
 
-/// One planned meal: thumbnail or symbol tile, title, meta line, and a menu with the card's actions.
 struct MealCard<Actions: View>: View {
     let slot: MealType
     let title: String
     var meta: [String] = []
     var imageData: Data?
-    var symbol: String = "frying.pan.fill"
-    var tint: Color = .blue
+    var symbol: PlateSymbol = .system("fork.knife")
     var rating: Int?
     var isCooked = false
-    var imageOpacity: Double = 1
+    var isLeftover = false
     var votes: VoteChips?
     var sharedVotes: SharedVoteChips?
+    /// Dinner gets more room and a bigger title.
+    var isHero = false
+    /// Shows a Cook button in the block.
+    var onCook: (() -> Void)?
     let onTap: () -> Void
     @ViewBuilder var actions: () -> Actions
 
-    var body: some View {
-        HStack(spacing: 0) {
-            Button(action: onTap) {
-                HStack(spacing: 12) {
-                    tile
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(title)
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(2)
-                        if !meta.isEmpty {
-                            Text(meta.joined(separator: " · "))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        if isCooked || rating != nil || votes != nil || sharedVotes != nil {
-                            HStack(spacing: 6) {
-                                if isCooked {
-                                    Label("Cooked", systemImage: "checkmark.circle.fill")
-                                        .font(.caption.weight(.medium))
-                                        .foregroundStyle(.green)
-                                }
-                                if let rating {
-                                    HStack(spacing: 1) {
-                                        ForEach(0..<rating, id: \.self) { _ in
-                                            Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
-                                        }
-                                    }
-                                    .accessibilityLabel("\(rating) stars")
-                                }
-                                if let votes { votes }
-                                if let sharedVotes { sharedVotes }
-                            }
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+    private var plate: CGFloat { isHero ? 224 : 144 }
+    private var overhang: CGFloat { isHero ? 48 : 26 }
+    private var style: BlockStyle { slot.block }
 
-            Menu {
-                actions()
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Button(action: onTap) { content }
+                .buttonStyle(.pressable)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+
+            if Actions.self != EmptyView.self {
+                Menu { actions() } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.body.weight(.heavy))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 34, height: 34)
+                        .background(Theme.card, in: Circle())
+                        .frame(width: 48, height: 48)
+                        .contentShape(Rectangle())
+                }
+                .padding(4)
+                .accessibilityLabel("Actions for \(title)")
             }
-            .tint(.secondary)
-            .accessibilityLabel("Actions for \(title)")
         }
-        .padding(.leading, 8)
-        .padding(.vertical, 8)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(alignment: .bottomLeading) {
+            if let onCook {
+                Button(action: onCook) { Label("Cook", systemImage: "play.fill") }
+                    .buttonStyle(BlockButtonStyle(fill: .white, ink: Color(hex: 0x4A2A80), fullWidth: false, height: 46))
+                    .padding(.leading, 20)
+                    .padding(.bottom, 18)
+                    .accessibilityLabel("Cook \(title)")
+            }
+        }
         .accessibilityElement(children: .contain)
     }
 
-    private var tile: some View {
-        ZStack {
-            if let imageData, let image = UIImage(data: imageData) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .opacity(imageOpacity)
-            } else {
-                tint.opacity(0.15)
-                Image(systemName: symbol)
-                    .font(.title2)
-                    .foregroundStyle(tint)
-            }
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(([slot.rawValue] + meta).map { $0.replacingOccurrences(of: " ", with: "\u{a0}") }.joined(separator: " · "))
+                .font(.block(.subheadline, .bold))
+                .lineLimit(3)
+            Spacer(minLength: 4)
+            Text(title)
+                .font(isHero ? .block(.title, .black) : .block(.title3, .black))
+                .lineHeight(.tight)
+                .multilineTextAlignment(.leading)
+                .lineLimit(3)
+                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
+            if isCooked || rating != nil || votes != nil || sharedVotes != nil { badges }
+            if onCook != nil { Color.clear.frame(height: 48) }
         }
-        .frame(width: 64, height: 64)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityHidden(true)
+        .foregroundStyle(style.ink)
+        .padding(.leading, 20)
+        .padding(.vertical, 18)
+        .padding(.trailing, plate - overhang + 10)
+        .frame(maxWidth: .infinity, minHeight: isHero ? 236 : 132, alignment: .leading)
+        .background(alignment: .trailing) {
+            Plate(imageData: imageData, symbol: symbol, size: plate, dimmed: isLeftover)
+                .foregroundStyle(style.ink)
+                .offset(x: overhang)
+        }
+        .background(style.fill)
+        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+    }
+
+    private var badges: some View {
+        HStack(spacing: 6) {
+            if isCooked {
+                Label("Cooked", systemImage: "checkmark")
+                    .font(.block(.caption, .bold))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(style.ink.opacity(0.14), in: Capsule())
+            }
+            if let rating {
+                Label("\(rating)", systemImage: "star.fill")
+                    .font(.block(.caption, .bold))
+                    .accessibilityLabel("\(rating) stars")
+            }
+            if let votes { votes }
+            if let sharedVotes { sharedVotes }
+        }
     }
 }
 
-/// A free slot on a day page.
+/// A free slot: the slot's name inside a dashed outline.
 struct EmptySlotCard: View {
     let slot: MealType
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Label("Add \(slot.rawValue)", systemImage: "plus")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(.tertiary, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-                )
-                .contentShape(Rectangle())
+            HStack(spacing: 10) {
+                Circle().fill(slot.block.fill).frame(width: 14, height: 14)
+                Text(slot.rawValue).font(.block(.headline))
+                Spacer()
+                Image(systemName: "plus").font(.headline.weight(.heavy))
+            }
+            .foregroundStyle(Theme.muted)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .background {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(Theme.outline, style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+            }
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-    }
-}
-
-/// Slot name above a card ("Breakfast" with its symbol).
-struct SlotLabel: View {
-    let type: MealType
-
-    var symbol: String {
-        switch type {
-        case .breakfast: return "sunrise"
-        case .lunch: return "sun.max"
-        case .dinner: return "moon.stars"
-        case .snack: return "carrot"
-        }
-    }
-
-    var body: some View {
-        Label(type.rawValue, systemImage: symbol)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .textCase(.uppercase)
-            .padding(.leading, 4)
+        .buttonStyle(.pressable)
+        .accessibilityLabel("Add \(slot.rawValue)")
     }
 }

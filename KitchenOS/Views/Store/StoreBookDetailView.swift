@@ -29,118 +29,47 @@ struct StoreBookDetailView: View {
         }
     }
 
-    let gridColumns = [GridItem(.adaptive(minimum: 140, maximum: 180), spacing: 16)]
-    
     var body: some View {
+        let style = BlockStyle.book(book.title)
         ScrollView {
-            VStack(spacing: 0) {
-                
-                // --- HERO: cover (or tinted stand-in) ---
-                cover
-                    .padding(.top, 24)
-                    .padding(.bottom, 24)
-
-                VStack(spacing: 28) {
-                    // --- TITLE & INFO ---
-                    VStack(spacing: 8) {
-                        Text(book.title)
-                            .font(.title.bold())
-                            .multilineTextAlignment(.center)
-                        
-                        if let author = book.author, !author.isEmpty {
-                            Text(author)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        if let count = book.recipeCount {
-                            Label("\(count) Recipes", systemImage: "book.pages")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        BookActionButton(action: action, prominent: true) { onAction(action) }
-                            .padding(.top, 8)
-
-                        if let note = statusNote {
-                            Label(note.text, systemImage: note.icon)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text([book.recipeCount.map { "\($0) recipes" }, book.author].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.block(.subheadline, .bold))
+                    Text(book.title).font(.block(.largeTitle, .black)).accessibilityAddTraits(.isHeader)
+                        .padding(.trailing, 40)
+                    BookPlate(url: book.coverImageUrl, size: 230)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .offset(x: 54)
+                    BookActionButton(action: action, prominent: true) { onAction(action) }
+                    if let note = statusNote {
+                        Label(note.text, systemImage: note.icon).font(.block(.footnote, .bold))
                     }
-                    .padding(.horizontal)
-                    
-                    // --- DESCRIPTION ---
-                    if let desc = book.description, !desc.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("About this Cookbook")
-                                .font(.title3.bold())
-                            Text(desc)
-                                .foregroundStyle(.secondary)
-                                .lineSpacing(4)
-                        }
+                }
+                .foregroundStyle(style.ink)
+                .padding(20)
+                .background(style.fill)
+                .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+
+                if let desc = book.description, !desc.isEmpty {
+                    Text(desc).foregroundStyle(Theme.ink).lineSpacing(3)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .background(Color(uiColor: .secondarySystemGroupedBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .padding(.horizontal)
-                    }
-                    
-                    // --- RECIPES PREVIEW GRID ---
-                    if let previews = book.previewRecipes, !previews.isEmpty {
-                        VStack(alignment: .leading, spacing: 16) {
-                            Text("Included Recipes")
-                                .font(.title3.bold())
-                                .padding(.horizontal)
-                            
-                            LazyVGrid(columns: gridColumns, spacing: 16) {
-                                ForEach(previews, id: \.title) { preview in
-                                    SimpleRecipeSquare(preview: preview)
-                                        .frame(height: 160)
-                                }
-                            }
-                            .padding(.horizontal)
-                        }
+                        .cardBlock()
+                }
+
+                if let previews = book.previewRecipes, !previews.isEmpty {
+                    SectionTitle(text: "Inside")
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 12)], spacing: 12) {
+                        ForEach(previews, id: \.title) { SimpleRecipeSquare(preview: $0) }
                     }
                 }
             }
-            .padding(.bottom, 40)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 32)
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
         }
         .navigationBarTitleDisplayMode(.inline)
-        .background(Color(uiColor: .systemGroupedBackground))
-    }
-
-    private var cover: some View {
-        Group {
-            if let urlString = book.coverImageUrl, let url = URL(string: urlString) {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else if phase.error != nil {
-                        placeholderCover
-                    } else {
-                        Color(uiColor: .secondarySystemBackground).overlay { ProgressView() }
-                    }
-                }
-            } else {
-                placeholderCover
-            }
-        }
-        .frame(width: 180, height: 180)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.2), radius: 16, y: 8)
-        .accessibilityHidden(true)
-    }
-
-    private var placeholderCover: some View {
-        ZStack {
-            LinearGradient(colors: [.orange.opacity(0.35), .orange.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Image(systemName: "book.pages.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(.orange.opacity(0.8))
-        }
+        .themedGround()
     }
 }

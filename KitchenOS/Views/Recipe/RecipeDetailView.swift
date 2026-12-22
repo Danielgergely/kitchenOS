@@ -12,6 +12,8 @@ struct RecipeDetailView: View {
     @Environment(\.dismiss) private var dismiss
     
     let recipe: Recipe
+    /// Presented as a sheet rather than pushed.
+    var showsClose = false
     
     @State private var isShowingEditSheet = false
     @State private var deleteWhenGone = false
@@ -21,11 +23,13 @@ struct RecipeDetailView: View {
     @State private var exportFile: ExportFile?
     @State private var showExportFailed = false
     
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var isWide = false
     /// nil until the stepper is touched; then the number of people the amounts are scaled to.
     @State private var servingsOverride: Int?
 
-    private var isRegular: Bool { sizeClass == .regular }
+    /// A shared-plan snapshot isn't in the library, so it can't be edited.
+    private var isInLibrary: Bool { recipe.modelContext != nil }
+    private var style: BlockStyle { recipe.block }
     private var baseServings: Int? { recipe.servings.flatMap { $0 > 0 ? $0 : nil } }
     private var servings: Int { servingsOverride ?? baseServings ?? 1 }
     private var factor: Double { baseServings.map { Double(servings) / Double($0) } ?? 1 }
@@ -34,40 +38,10 @@ struct RecipeDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                hero
-                VStack(alignment: .leading, spacing: 24) {
-                    header
-                    RecipeStatsCard(recipe: recipe)
-                    Button {
-                        isShowingCookingMode = true
-                    } label: {
-                        Label("Start Cooking", systemImage: "play.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 28)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .tint(.orange)
-
-                    if isRegular {
-                        HStack(alignment: .top, spacing: 32) {
-                            ingredientsCard.frame(width: 380)
-                            stepsList.frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    } else {
-                        ingredientsCard
-                        stepsList
-                    }
-                }
-                .padding(isRegular ? 32 : 16)
-                .frame(maxWidth: 1100)
-                .frame(maxWidth: .infinity)
-            }
+        Group {
+            if isWide { wideLayout } else { phoneLayout }
         }
-        .background(Color(.systemGroupedBackground))
-        .ignoresSafeArea(edges: .top)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 700 } action: { isWide = $0 }
         #if DEBUG
         .onAppear {
             if SampleData.screen == "cook" { isShowingCookingMode = true }
@@ -75,7 +49,13 @@ struct RecipeDetailView: View {
         }
         #endif
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarColorScheme(isWide ? nil : (style == .aubergine ? .dark : .light), for: .navigationBar)
         .toolbar {
+            if showsClose {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     if let url = DataExchangeService.exportRecipe(recipe) {
@@ -87,9 +67,9 @@ struct RecipeDetailView: View {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button("Edit") {
-                    isShowingEditSheet = true
+            if isInLibrary {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Edit") { isShowingEditSheet = true }.tint(isWide ? Theme.ink : style.ink)
                 }
             }
         }
@@ -117,76 +97,139 @@ struct RecipeDetailView: View {
         }
     }
     
-    @ViewBuilder
-    private var hero: some View {
-        let height: CGFloat = isRegular ? 380 : 280
-        if let data = recipe.image, let uiImage = UIImage(data: data) {
-            Image(uiImage: uiImage)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(maxWidth: .infinity)
-                .frame(height: height)
-                .clipped()
-                .accessibilityHidden(true)
-        } else {
-            RecipePlaceholder(type: recipe.type, iconSize: 88)
-                .padding(.top, 48)
-                .frame(height: height)
+    // MARK: Layouts
+
+    private var phoneLayout: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 16) {
+                    header.padding(.trailing, 24)
+                    HStack {
+                        Spacer()
+                        Plate(imageData: recipe.image, symbol: .food(recipe.type), size: 290).offset(x: 44)
+                    }
+                    .padding(.bottom, -96)
+                }
+                .foregroundStyle(style.ink)
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                // Runs far up for pull-down, and sideways under the Duo's vertical bars.
+                .background { style.fill.padding(.top, -1000).padding(.bottom, -40).padding(.horizontal, -200) }
+
+                VStack(alignment: .leading, spacing: 28) {
+                    ingredientsList
+                    stepsList
+                    RecipeStatsCard(recipe: recipe)
+                }
+                .padding(20)
+                .padding(.top, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.card, in: UnevenRoundedRectangle(topLeadingRadius: 36, topTrailingRadius: 36, style: .continuous))
+            }
         }
+        .safeAreaInset(edge: .bottom) {
+            cookButton.padding(.horizontal, 16).padding(.vertical, 8)
+        }
+        .background(Theme.card.ignoresSafeArea())
+    }
+
+    /// iPad and unfolded Duo: the dish stays put on its colour, the text scrolls beside it.
+    private var wideLayout: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
+                header.padding(.trailing, 16)
+                Spacer(minLength: 0)
+                cookButton
+            }
+            .foregroundStyle(style.ink)
+            .padding(28)
+            .frame(maxWidth: 460, maxHeight: .infinity, alignment: .topLeading)
+            .background {
+                GeometryReader { geo in
+                    let size = min(geo.size.width * 0.95, geo.size.height * 0.72)
+                    Plate(imageData: recipe.image, symbol: .food(recipe.type), size: size)
+                        .foregroundStyle(style.ink)
+                        .position(x: geo.size.width - size * 0.36, y: geo.size.height * 0.6)
+                }
+            }
+            .background(style.fill)
+            .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+            .padding(.leading, 16)
+            .padding(.bottom, 12)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    ingredientsList
+                    stepsList
+                    RecipeStatsCard(recipe: recipe)
+                }
+                .padding(24)
+                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .background(Theme.card.ignoresSafeArea())
+    }
+
+    private var cookButton: some View {
+        Button { isShowingCookingMode = true } label: { Label("Cook", systemImage: "play.fill") }
+            .buttonStyle(.block)
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Text("\(recipe.prepTime.totalMinutes) min · \(recipe.type.info.name)")
+                .font(.block(.subheadline, .bold))
             Text(recipe.title)
-                .font(.largeTitle.bold())
+                .font(.block(.largeTitle, .black))
+                .lineHeight(.tight)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
             if !recipe.summary.isEmpty {
                 Text(recipe.summary)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
+                    .font(.block(.body, .medium))
+                    .lineLimit(4)
             }
-            HStack(spacing: 16) {
-                Label("\(recipe.prepTime.totalMinutes) min", systemImage: "clock")
-                Label {
-                    Text(recipe.type.info.name)
-                } icon: {
-                    Image(recipe.type.info.icon)
-                        .renderingMode(.template)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 16, height: 16)
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .padding(.top, 4)
-
             if !(recipe.tags ?? []).isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(recipe.tags ?? []) { tag in
-                            TagPill(tag: tag, isSelected: false)
-                        }
+                        ForEach(recipe.tags ?? []) { TagPill(tag: $0, isSelected: false) }
                     }
                 }
-                .padding(.top, 4)
             }
         }
     }
 
-    private var ingredientsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Ingredients")
-                .font(.system(.title2, design: .rounded, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
+    private var servingsStepper: some View {
+        HStack(spacing: 4) {
+            stepButton("minus", label: "Fewer servings", to: servings - 1)
+            Text("\(servings)").font(.block(.headline, .black)).monospacedDigit().frame(minWidth: 26)
+                .contentTransition(.numericText())
+            stepButton("plus", label: "More servings", to: servings + 1)
+        }
+        .foregroundStyle(Theme.ink)
+        .background(Theme.raised, in: Capsule())
+        .animation(.snappy, value: servings)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Servings")
+        .accessibilityValue("\(servings)")
+    }
 
-            if baseServings != nil {
-                Stepper(value: Binding(get: { servings }, set: { servingsOverride = $0 }), in: 1...40) {
-                    Text("^[\(servings) serving](inflect: true)")
-                        .font(.headline)
-                        .contentTransition(.numericText())
-                }
-                .animation(.snappy, value: servings)
+    private func stepButton(_ icon: String, label: String, to value: Int) -> some View {
+        Button { servingsOverride = value } label: {
+            Image(systemName: icon).font(.subheadline.weight(.heavy)).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .disabled(!(1...40).contains(value))
+        .accessibilityLabel(label)
+    }
+
+    private var ingredientsList: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                SectionTitle(text: baseServings == nil ? "Ingredients" : (servings == 1 ? "For 1 person" : "For \(servings) people"))
+                Spacer()
+                if baseServings != nil { servingsStepper }
             }
 
             let items = recipe.ingredients ?? []
@@ -203,31 +246,25 @@ struct RecipeDetailView: View {
                     addAllToCart()
                 } label: {
                     Label("Add All to Shopping List", systemImage: "cart.badge.plus")
-                        .frame(maxWidth: .infinity, minHeight: 28)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+                .buttonStyle(.blockSecondary)
             }
         }
-        .padding(16)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private var stepsList: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Instructions")
-                .font(.system(.title2, design: .rounded, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
+            SectionTitle(text: "Method")
             if steps.isEmpty {
                 ContentUnavailableView("No Instructions", systemImage: "text.badge.plus", description: Text("Tap Edit to add step-by-step instructions."))
             } else {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .top, spacing: 12) {
                         Text("\(index + 1)")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.white)
-                            .frame(minWidth: 28, minHeight: 28)
-                            .background(Color.orange, in: Circle())
+                            .font(.block(.subheadline, .black))
+                            .foregroundStyle(style.ink)
+                            .frame(minWidth: 32, minHeight: 32)
+                            .background(style.fill, in: Circle())
                             .accessibilityHidden(true)
                         Text(step)
                             .font(.body)
@@ -235,8 +272,7 @@ struct RecipeDetailView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(16)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .padding(.vertical, 6)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Step \(index + 1). \(step)")
                 }
@@ -247,29 +283,26 @@ struct RecipeDetailView: View {
     private func ingredientRow(for ingredient: Ingredient) -> some View {
         let isAdded = animatingIngredientId == ingredient.id
         let amount = ingredient.amount * factor
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ingredient.name)
-                    .font(.body.weight(.semibold))
-                Text(ingredient.unit.quantity(amount))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
-            }
+        return HStack(spacing: 8) {
+            Text(ingredient.name)
+                .font(.block(.body, .bold))
             Spacer(minLength: 8)
+            Text(ingredient.unit.quantity(amount))
+                .font(.block(.body, .medium))
+                .foregroundStyle(Theme.muted)
+                .contentTransition(.numericText())
             Button {
                 addToCart(ingredient)
             } label: {
-                Image(systemName: isAdded ? "checkmark.circle.fill" : "cart.badge.plus")
-                    .font(.title3)
-                    .foregroundStyle(isAdded ? Color.green : Color.accentColor)
+                Image(systemName: isAdded ? "checkmark" : "plus")
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(Theme.ink)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Add \(ingredient.name) to shopping list")
         }
-        .padding(.vertical, 4)
         .animation(.snappy, value: factor)
     }
 

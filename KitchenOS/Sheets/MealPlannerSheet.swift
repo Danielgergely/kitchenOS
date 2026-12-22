@@ -27,7 +27,7 @@ struct MealPlannerSheet: View {
         self.recipe = recipe
         _selectedDate = State(initialValue: initialDate ?? Date())
         // Default the toggle to the view the user last had active in the week plan.
-        let savedRaw = UserDefaults.standard.string(forKey: "weekPlan.planSource") ?? PlanSource.mine.rawValue
+        let savedRaw = UserDefaults.standard.string(forKey: PlanSource.storageKey) ?? PlanSource.mine.rawValue
         _planSource = State(initialValue: PlanSource(rawValue: savedRaw) ?? .mine)
     }
 
@@ -36,7 +36,7 @@ struct MealPlannerSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 // Only offer the destination toggle when a shared plan exists.
                 if isInSharedPlan {
                     Section {
@@ -81,11 +81,10 @@ struct MealPlannerSheet: View {
                                 Spacer()
                                 Text("Will be replaced")
                                     .font(.caption)
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(Theme.warning)
                             }
                         } else {
-                            Text("Slot is available")
-                                .foregroundStyle(.green)
+                            Text("Free").foregroundStyle(Theme.muted)
                         }
                     }
                 }
@@ -155,7 +154,9 @@ struct MiniWeekPlannerView: View {
                     withAnimation { weekOffset -= 1 }
                 } label: {
                     Image(systemName: "chevron.left")
-                        .font(.body.weight(.bold))
+                        .font(.body.weight(.heavy))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.tint)
@@ -173,7 +174,9 @@ struct MiniWeekPlannerView: View {
                     withAnimation { weekOffset += 1 }
                 } label: {
                     Image(systemName: "chevron.right")
-                        .font(.body.weight(.bold))
+                        .font(.body.weight(.heavy))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.tint)
@@ -188,31 +191,31 @@ struct MiniWeekPlannerView: View {
                     
                     VStack(spacing: 6) {
                         Text(date.formatted("EEE").prefix(1))
-                            .font(.caption2.bold())
+                            .font(.block(.caption, .bold))
                             .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                         
                         Text(date.formatted("d"))
                             .font(.subheadline)
-                            .fontWeight(isSelected ? .bold : .regular)
-                            .foregroundStyle(isSelected ? Color(uiColor: .systemBackground) : .primary)
-                            .frame(width: 32, height: 32)
+                            .fontWeight(.heavy)
+                            .foregroundStyle(isSelected ? Theme.ground : Theme.ink)
+                            .frame(width: 40, height: 40)
                             .background(isSelected ? Color.accentColor : Color.clear)
                             .clipShape(Circle())
                         
                         // Indicators for Breakfast, Lunch, Dinner
                         HStack(spacing: 3) {
                             Circle()
-                                .fill(dayPlan?.meal(for: .breakfast) != nil ? Color.orange : Color.clear)
-                                .frame(width: 4, height: 4)
+                                .fill(dayPlan?.meal(for: .breakfast) != nil ? Theme.yellow : Color.clear)
+                                .frame(width: 7, height: 7)
                             Circle()
-                                .fill(dayPlan?.meal(for: .lunch) != nil ? Color.green : Color.clear)
-                                .frame(width: 4, height: 4)
+                                .fill(dayPlan?.meal(for: .lunch) != nil ? Theme.green : Color.clear)
+                                .frame(width: 7, height: 7)
                             Circle()
-                                .fill(dayPlan?.meal(for: .dinner) != nil ? Color.blue : Color.clear)
-                                .frame(width: 4, height: 4)
+                                .fill(dayPlan?.meal(for: .dinner) != nil ? Theme.aubergine : Color.clear)
+                                .frame(width: 7, height: 7)
                             Circle()
-                                .fill(dayPlan?.meal(for: .snack) != nil ? Color.purple : Color.clear)
-                                .frame(width: 4, height: 4)
+                                .fill(dayPlan?.meal(for: .snack) != nil ? Theme.orange : Color.clear)
+                                .frame(width: 7, height: 7)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -226,10 +229,10 @@ struct MiniWeekPlannerView: View {
             }
             // Legend Row
             HStack(spacing: 16) {
-                LegendIndicator(color: .orange, label: "Breakfast")
-                LegendIndicator(color: .green, label: "Lunch")
-                LegendIndicator(color: .blue, label: "Dinner")
-                LegendIndicator(color: .purple, label: "Snack")
+                LegendIndicator(color: Theme.yellow, label: "Breakfast")
+                LegendIndicator(color: Theme.green, label: "Lunch")
+                LegendIndicator(color: Theme.aubergine, label: "Dinner")
+                LegendIndicator(color: Theme.orange, label: "Snack")
             }
             .padding(.top, 4)
         }
@@ -244,7 +247,7 @@ struct LegendIndicator: View {
         HStack(spacing: 4) {
             Circle()
                 .fill(color)
-                .frame(width: 6, height: 6)
+                .frame(width: 9, height: 9)
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(.secondary)

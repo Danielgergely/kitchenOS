@@ -16,11 +16,10 @@ struct TagPill: View {
             Image(tag.icon)
             Text(tag.name)
         }
-        .font(.caption.bold())
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .foregroundStyle(isSelected ? .white : tag.color.displayColor)
-        .background(isSelected ? tag.color.displayColor : tag.color.displayColor.opacity(0.15))
-        .clipShape(Capsule())
+        .font(.block(.caption, .bold))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .foregroundStyle(isSelected ? Theme.ground : Theme.ink)
+        .background(isSelected ? Theme.ink : Theme.card, in: Capsule())
     }
 }

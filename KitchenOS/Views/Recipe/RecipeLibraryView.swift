@@ -25,8 +25,7 @@ struct RecipeLibraryView: View {
     @State private var showingOverwriteAlert = false
     @State private var collidingBookName = ""
     
-    @State private var isBooksExpanded = true
-    @State private var isRecipesExpanded = true
+    @State private var scope: LibraryScope = .all
     
     @State private var path = NavigationPath()
     @State private var recipeSearchText = ""
@@ -70,38 +69,40 @@ struct RecipeLibraryView: View {
     @State private var selectedTags: [Tag] = []
     @State private var selectedFoodTypes: [FoodType] = []
     
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showingFilters = false
 
-    private var isCompact: Bool { sizeClass == .compact }
-    private var gridColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: isCompact ? 160 : 200, maximum: isCompact ? 240 : 280), spacing: 16)]
-    }
-    private var bookSize: CGFloat { isCompact ? 150 : 190 }
+    private let gridColumns = [GridItem(.adaptive(minimum: 160, maximum: 260), spacing: 12)]
     private var hasFilters: Bool { !selectedTags.isEmpty || !selectedFoodTypes.isEmpty }
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
-                    if hasFilters { activeFilters }
-                    if !(filteredBooks.isEmpty && (hasFilters || !recipeSearchText.isEmpty)) {
-                        booksSection
+            Group {
+                if scope == .store {
+                    RecipeStoreView(search: recipeSearchText) { scopePicker }
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            scopePicker
+                            if scope == .books { booksGrid } else {
+                                if hasFilters { activeFilters }
+                                recipesGrid
+                            }
+                        }
+                        .padding(.top, 4)
+                        .padding(.bottom, 24)
                     }
-                    recipesSection
                 }
-                .padding(.vertical, 16)
             }
-            .background(Color(.systemGroupedBackground))
-            .searchable(text: $recipeSearchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search recipes and cookbooks")
+            .themedGround()
+            .searchable(text: $recipeSearchText, prompt: "Search")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                if scope == .all { ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingFilters = true
                     } label: {
-                        Label("Filter", systemImage: hasFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                        Label("Filter", systemImage: hasFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
                     }
-                }
+                } }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("New Recipe", systemImage: "fork.knife") { showingAddRecipeSheet = true }
@@ -198,7 +199,8 @@ struct RecipeLibraryView: View {
             .scrollDismissesKeyboard(.interactively)
             #if DEBUG
             .onAppear {
-                if ["recipe", "cook", "editor"].contains(SampleData.screen ?? ""), let r = allRecipes.first { path.append(r) }
+                if SampleData.startsInStore { scope = .store }
+                if ["recipe", "cook", "editor"].contains(SampleData.screen ?? ""), let r = SampleData.showcase(allRecipes) { path.append(r) }
             }
             #endif
         }
@@ -208,12 +210,12 @@ struct RecipeLibraryView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(selectedFoodTypes, id: \.self) { type in
-                    FilterPill(title: type.info.name, icon: type.info.icon, isSystemImage: false, color: type.tint) {
+                    FilterPill(title: type.info.name, icon: type.info.icon, isSystemImage: false) {
                         withAnimation { selectedFoodTypes.removeAll { $0 == type } }
                     }
                 }
                 ForEach(selectedTags) { tag in
-                    FilterPill(title: tag.name, icon: tag.icon, isSystemImage: false, color: tag.color.displayColor) {
+                    FilterPill(title: tag.name, icon: tag.icon, isSystemImage: false) {
                         withAnimation { selectedTags.removeAll { $0.id == tag.id } }
                     }
                 }
@@ -222,115 +224,70 @@ struct RecipeLibraryView: View {
         }
     }
 
-    private func sectionHeader(_ title: String, count: Int, expanded: Binding<Bool>) -> some View {
-        Button {
-            withAnimation(.spring(duration: 0.35, bounce: 0)) { expanded.wrappedValue.toggle() }
-        } label: {
-            HStack(spacing: 8) {
-                Text(title)
-                    .font(.system(.title2, design: .rounded, weight: .bold))
-                    .foregroundStyle(.primary)
-                Text("\(count)")
-                    .font(.system(.title3, design: .rounded, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Image(systemName: "chevron.down")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(.tertiary)
-                    .rotationEffect(.degrees(expanded.wrappedValue ? 0 : -90))
-                Spacer()
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal)
-        .accessibilityLabel("\(title), \(count)")
-        .accessibilityValue(expanded.wrappedValue ? "Expanded" : "Collapsed")
-        .accessibilityAddTraits(.isHeader)
+    private var scopePicker: some View {
+        ChipPicker(options: LibraryScope.allCases.map { ($0, $0.title) }, selection: $scope)
     }
 
-    private var booksSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionHeader("My Cookbooks", count: filteredBooks.count, expanded: $isBooksExpanded)
-            if isBooksExpanded {
-                if filteredBooks.isEmpty {
-                    Button {
-                        showingAddBookOptions = true
-                    } label: {
-                        Label("New Cookbook", systemImage: "folder.badge.plus")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .padding(.horizontal)
-                } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 16) {
-                        AddPlaceholderSquare(title: "New Cookbook", icon: "folder.badge.plus") {
-                            showingAddBookOptions = true
-                        }
-                        .frame(width: bookSize, height: bookSize)
-
-                        ForEach(filteredBooks) { book in
-                            NavigationLink(value: book) {
-                                RecipeBookSquare(book: book)
-                                    .frame(width: bookSize, height: bookSize)
-                            }
-                            .buttonStyle(.plain)
-                            .dropDestination(for: String.self) { droppedStrings, _ in
-                                guard let idString = droppedStrings.first,
-                                      let id = UUID(uuidString: idString),
-                                      let recipeToMove = allRecipes.first(where: { $0.id == id }) else { return false }
-                                withAnimation { recipeToMove.book = book }
-                                return true
-                            }
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-                .transition(.opacity)
-                }
+    @ViewBuilder
+    private var booksGrid: some View {
+        if books.isEmpty {
+            ContentUnavailableView {
+                Label("No Cookbooks Yet", systemImage: "books.vertical")
+            } actions: {
+                Button("New Cookbook") { showingAddBookOptions = true }.buttonStyle(.blockCompact)
             }
+            .padding(.vertical, 24)
+        } else if filteredBooks.isEmpty {
+            ContentUnavailableView.search(text: recipeSearchText).padding(.vertical, 24)
+        } else {
+            LazyVGrid(columns: gridColumns, spacing: 12) {
+                ForEach(filteredBooks) { book in
+                    NavigationLink(value: book) { RecipeBookSquare(book: book) }
+                        .buttonStyle(.pressable)
+                }
+                AddPlaceholderSquare(title: "New Cookbook") { showingAddBookOptions = true }
+            }
+            .padding(.horizontal, 16)
         }
     }
 
-    private var recipesSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionHeader("All Recipes", count: filteredRecipes.count, expanded: $isRecipesExpanded)
-            if isRecipesExpanded {
-                if allRecipes.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Recipes Yet", systemImage: "fork.knife")
-                    } description: {
-                        Text("Create one, or import it from a photo, a web link or your notes.")
-                    } actions: {
-                        Button("New Recipe") { showingAddRecipeSheet = true }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                    }
-                    .padding(.vertical, 24)
-                } else if filteredRecipes.isEmpty {
-                    ContentUnavailableView.search(text: recipeSearchText)
-                        .padding(.vertical, 24)
-                } else {
-                    LazyVGrid(columns: gridColumns, spacing: 16) {
-                        ForEach(filteredRecipes) { recipe in
-                            NavigationLink(value: recipe) {
-                                RecipeSquare(recipe: recipe)
-                                    .aspectRatio(1, contentMode: .fit)
-                            }
-                            .buttonStyle(.plain)
-                            .draggable(recipe.id.uuidString) {
-                                RecipeSquare(recipe: recipe)
-                                    .frame(width: 160, height: 160)
-                                    .opacity(0.8)
-                            }
-                        }
-                    }
-                    .padding(.horizontal)
+    @ViewBuilder
+    private var recipesGrid: some View {
+        if allRecipes.isEmpty {
+            ContentUnavailableView {
+                Label("No Recipes Yet", systemImage: "fork.knife")
+            } description: {
+                Text("Create one, or import it from a photo, a web link or your notes.")
+            } actions: {
+                Button("New Recipe") { showingAddRecipeSheet = true }.buttonStyle(.blockCompact)
+            }
+            .padding(.vertical, 24)
+        } else if filteredRecipes.isEmpty {
+            if recipeSearchText.isEmpty {
+                ContentUnavailableView("No Matching Recipes", systemImage: "line.3.horizontal.decrease").padding(.vertical, 24)
+            } else {
+                ContentUnavailableView.search(text: recipeSearchText).padding(.vertical, 24)
+            }
+        } else {
+            LazyVGrid(columns: gridColumns, spacing: 12) {
+                ForEach(filteredRecipes) { recipe in
+                    NavigationLink(value: recipe) { RecipeSquare(recipe: recipe) }
+                        .buttonStyle(.pressable)
                 }
             }
+            .padding(.horizontal, 16)
+        }
+    }
+}
+
+enum LibraryScope: CaseIterable {
+    case all, books, store
+
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .books: "Cookbooks"
+        case .store: "Store"
         }
     }
 }

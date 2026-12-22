@@ -10,7 +10,6 @@ struct FilterPill: View {
     let title: String
     let icon: String
     let isSystemImage: Bool
-    let color: Color
     let onRemove: () -> Void
     
     var body: some View {
@@ -27,18 +26,15 @@ struct FilterPill: View {
             
             Button(action: onRemove) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .padding(4)
-                    .background(Color.black.opacity(0.1))
-                    .clipShape(Circle())
+                    .font(.caption.weight(.heavy))
+                    .frame(width: 40, height: 44)
+                    .contentShape(Rectangle())
             }
-            .padding(.leading, 2)
+            .accessibilityLabel("Remove \(title)")
         }
-        .font(.caption.bold())
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(color.opacity(0.15))
-        .foregroundStyle(color)
-        .clipShape(Capsule())
+        .font(.block(.subheadline, .bold))
+        .padding(.leading, 14)
+        .foregroundStyle(Theme.ink)
+        .background(Theme.card, in: Capsule())
     }
 }

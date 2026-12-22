@@ -11,14 +11,14 @@ import SwiftData
 extension MemberColor {
     var color: Color {
         switch self {
-        case .blue: .blue
-        case .green: .green
-        case .orange: .orange
-        case .pink: .pink
-        case .purple: .purple
-        case .teal: .teal
-        case .red: .red
-        case .yellow: .yellow
+        case .blue: Theme.blue
+        case .green: Theme.green
+        case .orange: Theme.orange
+        case .pink: Theme.pink
+        case .purple: Theme.aubergine
+        case .teal: Color(hex: 0x7FD1C7)
+        case .red: Color(hex: 0xF08A8A)
+        case .yellow: Theme.yellow
         }
     }
 
@@ -32,10 +32,10 @@ struct MemberBadge: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(member.color.color.opacity(member.emoji.isEmpty ? 1 : 0.18))
+            Circle().fill(member.color.color.opacity(member.emoji.isEmpty ? 1 : 0.55))
             Text(member.badge)
-                .font(.system(size: size * (member.emoji.isEmpty ? 0.45 : 0.55), weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+                .font(.system(size: size * (member.emoji.isEmpty ? 0.45 : 0.55), weight: .heavy, design: .rounded))
+                .foregroundStyle(member.color == .purple ? Color.white : Theme.onBright)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -51,7 +51,7 @@ struct HouseholdSettingsView: View {
     private var members: [HouseholdMember] { HouseholdStore.roster(allMembers) }
 
     var body: some View {
-        List {
+        ThemedList {
             Section {
                 ForEach(members) { member in
                     Button { editing = member } label: {
@@ -120,7 +120,7 @@ struct MemberEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("Name", text: $name)
                         .textContentType(.givenName)

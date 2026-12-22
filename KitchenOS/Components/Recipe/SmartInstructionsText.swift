@@ -37,19 +37,14 @@ struct SmartInstructionText: View {
         for match in finalMatches.reversed() {
             if let rangeInAttributed = attributedString.range(of: step[match.range]) {
                 
-                // --- STYLE THE "CHIP" ---
-                // We add a tiny bit of padding by adding spaces around the name inside the styling
-                attributedString[rangeInAttributed].foregroundColor = .blue
-                attributedString[rangeInAttributed].font = .body.bold()
+                attributedString[rangeInAttributed].inlinePresentationIntent = .stronglyEmphasized
                 
-                // This creates the subtle blue highlight behind the text
-                attributedString[rangeInAttributed].backgroundColor = Color.blue.opacity(0.15)
+                attributedString[rangeInAttributed].underlineStyle = .single
                 
                 // --- CREATE THE SUFFIX ---
                 let suffix = " (\(match.ingredient.unit.quantity(match.ingredient.amount)))"
                 var amountString = AttributedString(suffix)
-                amountString.foregroundColor = .secondary
-                amountString.font = .caption2.bold()
+                amountString.inlinePresentationIntent = .stronglyEmphasized
                 
                 // Insert the amount suffix
                 attributedString.insert(amountString, at: rangeInAttributed.upperBound)
@@ -57,6 +52,6 @@ struct SmartInstructionText: View {
         }
         
         return Text(attributedString)
-            .lineSpacing(8)
+            .lineSpacing(2)
     }
 }

@@ -8,7 +8,11 @@ import SwiftUI
 import SwiftData
 import StoreKit
 
-struct RecipeStoreView: View {
+struct RecipeStoreView<Header: View>: View {
+    let search: String
+    /// The library's All / Cookbooks / Store switch.
+    @ViewBuilder let header: () -> Header
+
     @Environment(\.modelContext) private var modelContext
     @Environment(\.purchase) private var purchase
     @Query private var existingBooks: [RecipeBook]
@@ -28,17 +32,14 @@ struct RecipeStoreView: View {
     @State private var showingOverwriteAlert = false
     @State private var errorAlert: (title: String, message: String)?
 
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    private var gridColumns: [GridItem] {
-        sizeClass == .compact
-            ? [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 16)]
-            : [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 20)]
+    private var shownBooks: [StoreRecipeBook] {
+        search.isEmpty ? availableBooks : availableBooks.filter { $0.title.localizedCaseInsensitiveContains(search) }
     }
 
-    // The host provides the NavigationStack (More tab on compact, detail column on regular).
+    // The host provides the NavigationStack (the recipe library).
     var body: some View {
         ScrollView {
+            header().padding(.top, 4)
             if isLoading {
                 ProgressView().padding(.top, 50)
             } else if let listingError {
@@ -48,16 +49,11 @@ struct RecipeStoreView: View {
                 } description: {
                     Text(BookPurchaseStore.isOffline(listingError) ? "The Recipe Store needs an internet connection." : listingError.localizedDescription)
                 } actions: {
-                    Button("Try Again") { Task { await fetchBooks() } }
+                    Button("Try Again") { Task { await fetchBooks() } }.buttonStyle(.blockCompact)
                 }
                 .padding(.top, 50)
             } else {
                 VStack(alignment: .leading) {
-                    Text("Featured Cookbooks")
-                        .font(.title2.bold())
-                        .padding(.horizontal)
-                        .padding(.top, 10)
-
                     if store.productsState == .offline {
                         Label("You're offline. Prices and purchases need a connection.", systemImage: "wifi.slash")
                             .font(.subheadline)
@@ -69,8 +65,6 @@ struct RecipeStoreView: View {
                 }
             }
         }
-        .navigationTitle("Recipe Store")
-        .background(Color(uiColor: .systemGroupedBackground))
         .refreshable { await fetchBooks() }
         .navigationDestination(for: StoreRecipeBook.self) { book in
             StoreBookDetailView(book: book) { perform($0, on: book) }
@@ -85,12 +79,10 @@ struct RecipeStoreView: View {
         .overlay(alignment: .top) {
             if let toastMessage {
                 Label(toastMessage, systemImage: "checkmark.circle.fill")
-                    .font(.headline)
-                    .foregroundStyle(.white)
+                    .font(.block(.headline))
+                    .foregroundStyle(Theme.onBright)
                     .padding()
-                    .background(Color.green)
-                    .clipShape(Capsule())
-                    .shadow(radius: 5)
+                    .background(Theme.green, in: Capsule())
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .padding(.top, 16)
             }
@@ -117,17 +109,18 @@ struct RecipeStoreView: View {
 
     @ViewBuilder
     private var storeGrid: some View {
-        LazyVGrid(columns: gridColumns, spacing: 24) {
-            ForEach(availableBooks, id: \.id) { book in
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 280), spacing: 12)], spacing: 12) {
+            ForEach(shownBooks, id: \.id) { book in
                 NavigationLink(value: book) {
                     StoreBookSquare(book: book, action: action(for: book)) {
                         perform(action(for: book), on: book)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
             }
         }
-        .padding()
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
 
     // MARK: - Functions

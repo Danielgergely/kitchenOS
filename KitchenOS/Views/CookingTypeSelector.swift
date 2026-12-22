@@ -18,14 +18,14 @@ struct CookingTypeSelector: View {
                     }
                 } label: {
                     Text(type.rawValue.replacingOccurrences(of: " Meal", with: ""))
-                        .font(.caption2.bold())
+                        .font(.block(.footnote, .bold))
                         .minimumScaleFactor(0.8)
                         .lineLimit(1)
-                        .padding(.vertical, 8)
+                        .frame(minHeight: 44)
                         .padding(.horizontal, 4)
                         .frame(maxWidth: .infinity)
-                        .background(selection == type ? Color.accentColor : Color(uiColor: .secondarySystemFill))
-                        .foregroundStyle(selection == type ? .white : .primary)
+                        .background(selection == type ? Theme.ink : Theme.card)
+                        .foregroundStyle(selection == type ? Theme.ground : Theme.ink)
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)

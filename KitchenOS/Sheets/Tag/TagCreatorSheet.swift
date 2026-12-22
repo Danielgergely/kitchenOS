@@ -19,7 +19,7 @@ struct TagCreatorSheet: View {
     
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section("Tag Details") {
                     TextField("Tag Name", text: $name)
                     

@@ -2,130 +2,104 @@
 //  RecipeSquare.swift
 //  KitchenOS
 //
-//  Created by Daniel Gergely on 2/28/26.
+//  Created by Daniel Gergely on 2/16/26.
 //
-import SwiftData
 import SwiftUI
+import SwiftData
+
+/// A coloured tile: title on top, the dish on a plate leaving the bottom corner.
+struct DishTile: View {
+    let title: String
+    let caption: String
+    var imageData: Data?
+    var symbol: PlateSymbol
+    let style: BlockStyle
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(0.94, contentMode: .fit)
+            .overlay {
+                GeometryReader { geo in
+                    let plate = geo.size.width * 0.7
+                    ZStack(alignment: .topLeading) {
+                        Plate(imageData: imageData, symbol: symbol, size: plate)
+                            .offset(x: geo.size.width - plate * 0.84, y: geo.size.height - plate * 0.8)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(title).font(.block(.headline, .heavy)).lineLimit(2).minimumScaleFactor(0.8).lineHeight(.tight)
+                                .multilineTextAlignment(.leading)
+                            Text(caption).font(.block(.footnote, .bold)).lineLimit(1)
+                        }
+                        .padding(16)
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                }
+            }
+            .foregroundStyle(style.ink)
+            .background(style.fill)
+            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .accessibilityElement(children: .combine)
+    }
+}
 
 struct RecipeSquare: View {
     let recipe: Recipe
-    
+
     var onRemove: (() -> Void)? = nil
-    
+
     @State private var showingRemoveConfirmation = false
     @State private var showingPlanner = false
     @State private var exportFile: ExportFile?
-    
+
+    private var caption: String {
+        var parts = ["\(recipe.prepTime.totalMinutes) min"]
+        if let rating = recipe.averageRating { parts.append("★ " + rating.formatted(.number.precision(.fractionLength(0...1)))) }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        Group {
-            // If the recipe is deleted or detached from the database, hide it instantly.
-            if recipe.isDeleted || recipe.modelContext == nil {
-                EmptyView()
-            } else {
-                // ✅ YOUR EXISTING UI
-                ZStack(alignment: .bottomLeading) {
-                    // image background
-                    if let data = recipe.image, let uiImage = UIImage(data: data) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                            .clipped()
-                    } else {
-                        RecipePlaceholder(type: recipe.type)
-                    }
-                    
-                    // Infos background
-                    LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .center, endPoint: .bottom)
-                    
-                    // Text block
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(recipe.title)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.85)
-                        
-                        // Rating
-                        if let rating = recipe.averageRating {
-                            let stars = Int(rating.rounded())
-                            HStack(spacing: 2) {
-                                ForEach(0..<stars, id: \.self) { _ in
-                                    Image(systemName: "star.fill")
-                                        .font(.caption2)
-                                        .foregroundStyle(.yellow)
-                                }
-                            }
-                            .padding(.bottom, 2)
-                        }
-                        
-                        Label("\(recipe.prepTime.totalMinutes) min", systemImage: "clock")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.9))
-                    }
-                    .padding(12)
-                }
-                .overlay(alignment: .topTrailing) {
-                    // inside a cook book
-                    if onRemove != nil {
-                        Button {
-                            showingRemoveConfirmation = true
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.title2)
-                                .symbolRenderingMode(.palette)
-                                .foregroundStyle(.white, .red)
-                                .shadow(radius: 2)
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .accessibilityLabel("Remove from cookbook")
-                        .buttonStyle(.plain)
-                    } else if recipe.book != nil {
-                        Image("cooking.book")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 18, height: 18)
-                            .foregroundStyle(.white)
-                            .padding(8)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
-                )
-                .accessibilityElement(children: .combine)
+        // A deleted or detached recipe is hidden at once.
+        if !recipe.isDeleted, recipe.modelContext != nil {
+            DishTile(title: recipe.title, caption: caption, imageData: recipe.image, symbol: .food(recipe.type), style: recipe.block)
                 .contextMenu {
-                    Button {
-                        showingPlanner = true
-                    } label: {
-                        Label("Plan Meal...", systemImage: "calendar.badge.plus")
+                    Button("Plan Meal...", systemImage: "calendar.badge.plus") { showingPlanner = true }
+                    Button("Share Recipe...", systemImage: "square.and.arrow.up") {
+                        if let url = DataExchangeService.exportRecipe(recipe) { exportFile = ExportFile(url: url) }
                     }
-                    Button {
-                        if let url = DataExchangeService.exportRecipe(recipe) {
-                            exportFile = ExportFile(url: url)
-                        }
-                    } label: {
-                        Label("Share Recipe...", systemImage: "square.and.arrow.up")
+                    CookbookMenu(recipe: recipe)
+                    if onRemove != nil {
+                        Divider()
+                        Button("Remove from Cookbook", systemImage: "minus.circle", role: .destructive) { showingRemoveConfirmation = true }
                     }
                 }
-                .sheet(isPresented: $showingPlanner) {
-                    MealPlannerSheet(recipe: recipe)
-                }
-                .sheet(item: $exportFile) { file in
-                    ShareSheet(activityItems: [file.url])
-                }
+                .sheet(isPresented: $showingPlanner) { MealPlannerSheet(recipe: recipe) }
+                .sheet(item: $exportFile) { ShareSheet(activityItems: [$0.url]) }
                 .confirmationDialog("Remove recipe from Cookbook?", isPresented: $showingRemoveConfirmation, titleVisibility: .visible) {
-                    Button("Remove", role: .destructive) {
-                        onRemove?()
-                    }
-                    Button("Cancel", role: .cancel) { }
-                } message:  {
-                    let bookTitle = recipe.book?.title ?? "this cookbook"
-                    let message = "This will remove recipe \(recipe.title) from \(bookTitle) but it will stay in your main library."
-                    Text(message)
+                    Button("Remove", role: .destructive) { onRemove?() }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("“\(recipe.title)” stays in your library.")
                 }
+        }
+    }
+}
+
+/// Puts a recipe into a cookbook, or takes it out.
+private struct CookbookMenu: View {
+    let recipe: Recipe
+    @Query(sort: \RecipeBook.title) private var books: [RecipeBook]
+
+    var body: some View {
+        if !books.isEmpty {
+            Picker(selection: Binding(get: { recipe.book?.id }, set: { id in
+                withAnimation { recipe.book = books.first { $0.id == id } }
+            })) {
+                Text("None").tag(UUID?.none)
+                ForEach(books) { Text($0.title).tag(UUID?.some($0.id)) }
+            } label: {
+                Label("Cookbook", systemImage: "books.vertical")
             }
+            .pickerStyle(.menu)
         }
     }
 }

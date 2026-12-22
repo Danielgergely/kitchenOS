@@ -59,7 +59,7 @@ struct RecipeEditorSheet: View {
     
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 
                 Section {
                     Button {
@@ -98,7 +98,7 @@ struct RecipeEditorSheet: View {
                                 }
                             }
                             .frame(width: 88, height: 88)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .clipShape(Circle())
                             Label(selectedImageData == nil ? "Add Cover Photo" : "Change Cover Photo", systemImage: "camera")
                             Spacer()
                         }
@@ -147,8 +147,8 @@ struct RecipeEditorSheet: View {
                                 .font(.subheadline.bold())
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
-                                .background(Color.secondary.opacity(0.15))
-                                .foregroundStyle(.primary)
+                                .background(Theme.raised)
+                                .foregroundStyle(Theme.ink)
                                 .clipShape(Capsule())
                             }
                             .buttonStyle(.borderless)

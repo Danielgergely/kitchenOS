@@ -22,7 +22,7 @@ struct SharingSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 if let share = coordinator.currentShare {
                     ownerSection(share: share)
                 } else if sharedPlan.hasAcceptedShare {
@@ -33,7 +33,7 @@ struct SharingSheet: View {
 
                 if let msg = coordinator.errorMessage ?? sharedPlan.error {
                     Section {
-                        Text(msg).font(.caption).foregroundStyle(.red)
+                        Text(msg).font(.caption).foregroundStyle(Theme.warning)
                     }
                 }
             }
@@ -165,7 +165,7 @@ struct SharingSheet: View {
             return p.permission == .readWrite ? "Can Edit" : "View Only"
         }()
         return HStack {
-            Image(systemName: isLink ? "link" : "person.fill").foregroundStyle(.blue)
+            Image(systemName: isLink ? "link" : "person.fill").foregroundStyle(Theme.ink)
             Text(isLink ? "Invite link" : (name ?? "Guest"))
             Spacer()
             Text(status).font(.caption).foregroundStyle(.secondary)
@@ -178,10 +178,10 @@ struct SharingSheet: View {
         Group {
             Section(header: Text("Joined plan")) {
                 HStack {
-                    Image(systemName: "person.fill").foregroundStyle(.blue)
+                    Image(systemName: "person.fill").foregroundStyle(Theme.ink)
                     Text(sharedPlan.ownerDisplayName ?? "Partner's plan")
                     Spacer()
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.ink)
                 }
             }
 

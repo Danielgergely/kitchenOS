@@ -31,10 +31,10 @@ struct PantryView: View {
         @Bindable var pantry = pantry
         NavigationStack {
             Group {
-                if items.isEmpty { emptyState } else { list.frame(maxWidth: 760) }
+                if items.isEmpty { emptyState } else { grid }
             }
-            .frame(maxWidth: .infinity)
-            .background(Color(.systemGroupedBackground))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .themedGround()
             .navigationTitle("Pantry")
             .navigationBarTitleDisplayMode(.large)
             .searchable(text: $search, prompt: "Search pantry")
@@ -57,7 +57,7 @@ struct PantryView: View {
                 if isScanning {
                     ProgressView("Reading receipt…")
                         .padding(24)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                 }
             }
             .sheet(item: $editing) { target in
@@ -119,107 +119,79 @@ struct PantryView: View {
         } description: {
             Text("Photograph a receipt and your groceries fill the pantry for you.")
         } actions: {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 if VNDocumentCameraViewController.isSupported {
-                    Button {
-                        showsCamera = true
-                    } label: {
-                        Label("Scan a Receipt", systemImage: "doc.text.viewfinder")
-                            .frame(minWidth: 200, minHeight: 28)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    Button { showsCamera = true } label: { Label("Scan a Receipt", systemImage: "doc.text.viewfinder") }
+                        .buttonStyle(.block)
                 } else {
-                    Button {
-                        showsPhotoPicker = true
-                    } label: {
-                        Label("Choose Receipt Photo", systemImage: "photo.on.rectangle")
-                            .frame(minWidth: 200, minHeight: 28)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    Button { showsPhotoPicker = true } label: { Label("Choose Receipt Photo", systemImage: "photo.on.rectangle") }
+                        .buttonStyle(.block)
                 }
                 Button("Add Item Manually") { editing = .new }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
+                    .buttonStyle(BlockButtonStyle(fill: Theme.card, ink: Theme.ink, height: 50))
             }
+            .frame(maxWidth: 320)
         }
     }
 
-    private var list: some View {
-        List {
-            Section {
-                Picker("Area", selection: $areaFilter) {
-                    Text("All").tag(PantryArea?.none)
-                    ForEach(PantryArea.allCases) { area in
-                        Text(area.title).tag(PantryArea?.some(area))
-                    }
-                }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-            }
-            if matching.isEmpty {
-                ContentUnavailableView.search(text: search)
-                    .listRowBackground(Color.clear)
-            } else if let areaFilter {
-                let inArea = matching.filter { $0.area == areaFilter }
-                if inArea.isEmpty {
-                    ContentUnavailableView("Nothing in the \(areaFilter.title.lowercased())", systemImage: areaFilter.icon,
-                                           description: Text("Items you add or scan for this area show up here."))
-                        .listRowBackground(Color.clear)
-                } else {
-                    Section { ForEach(inArea) { row($0) } }
-                }
-            } else {
-                if !useSoon.isEmpty {
-                    Section {
-                        ForEach(useSoon) { row($0) }
-                    } header: {
-                        sectionTitle("Use Soon", systemImage: "clock.badge.exclamationmark", tint: .orange)
-                    }
-                }
-                ForEach(PantryArea.allCases) { area in
-                    let soonIDs = Set(useSoon.map(\.id))
-                    let inArea = matching.filter { $0.area == area && !soonIDs.contains($0.id) }
-                    if !inArea.isEmpty {
-                        Section {
-                            ForEach(inArea) { row($0) }
-                        } header: {
-                            sectionTitle(area.title, systemImage: area.icon, tint: .secondary)
+    private var grid: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                ChipPicker(options: [(PantryArea?.none, "All")] + PantryArea.allCases.map { (PantryArea?.some($0), $0.title) },
+                           selection: $areaFilter)
+                Group {
+                    if matching.isEmpty {
+                        ContentUnavailableView.search(text: search).padding(.vertical, 24)
+                    } else if let areaFilter {
+                        let inArea = matching.filter { $0.area == areaFilter }
+                        if inArea.isEmpty {
+                            ContentUnavailableView("Nothing in the \(areaFilter.title.lowercased())", systemImage: areaFilter.icon)
+                                .padding(.vertical, 24)
+                        } else {
+                            tiles(byDate(inArea))
+                        }
+                    } else {
+                        let soonIDs = Set(useSoon.map(\.id))
+                        if !useSoon.isEmpty { section("Use soon", useSoon) }
+                        ForEach(PantryArea.allCases) { area in
+                            let inArea = matching.filter { $0.area == area && !soonIDs.contains($0.id) }
+                            if !inArea.isEmpty { section(area.title, byDate(inArea)) }
                         }
                     }
                 }
+                .padding(.horizontal, 16)
             }
+            .padding(.top, 4)
+            .padding(.bottom, 24)
         }
-        .animation(.snappy, value: areaFilter)
     }
 
-    private func sectionTitle(_ title: String, systemImage: String, tint: Color) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.system(.headline, design: .rounded, weight: .bold))
-            .foregroundStyle(tint == .secondary ? Color.primary : tint)
-            .textCase(nil)
+    /// Soonest first; items without a date after them, by name.
+    private func byDate(_ items: [PantryItem]) -> [PantryItem] {
+        items.sorted { ($0.useBy ?? .distantFuture, $0.name) < ($1.useBy ?? .distantFuture, $1.name) }
     }
 
-    private func row(_ item: PantryItem) -> some View {
-        Button {
-            editing = .existing(item)
-        } label: {
-            PantryRow(item: item)
+    private func section(_ title: String, _ items: [PantryItem]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(text: title).padding(.leading, 4)
+            tiles(items)
         }
-        .foregroundStyle(.primary)
-        .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash", role: .destructive) {
-                pantry.remove(item, in: modelContext)
-            }
-            if !item.isOut {
-                Button("Ran Out", systemImage: "cart.badge.plus") {
-                    pantry.markOut(item, in: modelContext)
-                }
-                .tint(.orange)
+    }
+
+    private func tiles(_ items: [PantryItem]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+            ForEach(items) { item in
+                Button { editing = .existing(item) } label: { PantryTile(item: item) }
+                    .buttonStyle(.pressable)
+                    .contextMenu {
+                        if !item.isOut {
+                            Button("Ran Out", systemImage: "cart.badge.plus") { pantry.markOut(item, in: modelContext) }
+                        }
+                        Button("Delete", systemImage: "trash", role: .destructive) { pantry.remove(item, in: modelContext) }
+                    }
             }
         }
+        .animation(.snappy, value: items.count)
     }
 
     private func scan(_ selection: [PhotosPickerItem]) async {
@@ -280,51 +252,46 @@ enum UseByText {
         }
     }
 
-    static func tint(_ date: Date, now: Date = Date()) -> Color {
-        let days = days(until: date, now: now)
-        if days <= 1 { return .red }
-        if days <= 3 { return .orange }
-        return .secondary
+    /// Today, tomorrow and expired are orange, two and three days yellow.
+    static func style(_ date: Date, now: Date = Date()) -> BlockStyle {
+        switch days(until: date, now: now) {
+        case ...1: .orange
+        case 2...3: .yellow
+        default: .card
+        }
     }
 }
 
-private struct PantryRow: View {
+private struct PantryTile: View {
     let item: PantryItem
 
+    private var useBy: Date? {
+        guard !item.isStaple, !item.isOut, let date = item.useBy, UseByText.days(until: date) <= 14 else { return nil }
+        return date
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text(item.name)
-                        .font(.body.weight(.semibold))
-                    if item.isStaple {
-                        Text("Staple")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(.quaternary, in: Capsule())
-                    }
-                }
-                Text(item.isOut ? "Ran out" : item.unit.quantity(item.amount))
-                    .font(.subheadline)
-                    .foregroundStyle(item.isOut ? Color.orange : .secondary)
+        let style = useBy.map { UseByText.style($0) } ?? .card
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(headline).font(.block(.title3, .black)).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                if item.isStaple { Image(systemName: "pin.fill").font(.caption).accessibilityLabel("Staple") }
             }
-            Spacer(minLength: 8)
-            if let useBy = item.useBy, !item.isStaple, !item.isOut {
-                let tint = UseByText.tint(useBy)
-                Text(UseByText.text(useBy))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(tint)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(tint.opacity(tint == .secondary ? 0.1 : 0.14), in: Capsule())
-            }
+            Text(detail).font(.block(.subheadline, .bold)).lineLimit(2).opacity(style == .card ? 0.8 : 1)
         }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
+        .foregroundStyle(style.ink)
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+        .background(style.fill, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .accessibilityElement(children: .combine)
     }
+
+    private var amount: String { item.isOut ? "Ran out" : item.unit.quantity(item.amount) }
+    /// Food due within two weeks leads with its days, the rest with its name.
+    private var headline: String { useBy.map { UseByText.text($0) } ?? item.name }
+    private var detail: String { useBy == nil ? amount : "\(item.name), \(amount)" }
 }
 
 // MARK: - Editor
@@ -346,7 +313,7 @@ struct PantryItemEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("Name", text: $name)
                     HStack {
@@ -375,6 +342,20 @@ struct PantryItemEditor: View {
                     Toggle("Staple", isOn: $isStaple)
                 } footer: {
                     Text("Staples like salt or oil are never used up by cooking and stay off the shopping list until marked as run out.")
+                }
+                if let item {
+                    Section {
+                        if !item.isOut {
+                            Button("Ran Out", systemImage: "cart.badge.plus") {
+                                pantry.markOut(item, in: modelContext)
+                                dismiss()
+                            }
+                        }
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            dismiss()
+                            pantry.remove(item, in: modelContext)
+                        }
+                    }
                 }
             }
             .navigationTitle(item == nil ? "Add Item" : "Edit Item")
@@ -435,7 +416,7 @@ struct ReceiptReviewSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 if candidates.isEmpty {
                     ContentUnavailableView("No items found", systemImage: "doc.text.magnifyingglass",
                                            description: Text("Try a sharper photo of the whole receipt, laid flat in good light."))
@@ -467,15 +448,11 @@ struct ReceiptReviewSheet: View {
                     dismiss()
                 } label: {
                     Text(selectedCount == 0 ? "Select Items to Add" : "Add \(selectedCount) \(selectedCount == 1 ? "Item" : "Items")")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 28)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(.block)
                 .disabled(selectedCount == 0)
                 .padding(.horizontal)
-                .padding(.vertical, 12)
-                .background(.bar)
+                .padding(.vertical, 8)
             }
         }
         .presentationDetents([.large])

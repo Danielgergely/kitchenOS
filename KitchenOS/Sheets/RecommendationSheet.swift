@@ -53,7 +53,7 @@ struct RecommendationSheet: View {
     
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 if allRecipes.isEmpty {
                     ContentUnavailableView(
                         "Library Empty",
@@ -76,21 +76,21 @@ struct RecommendationSheet: View {
                             resultSection(recipe: rec.recipe, reason: rec.reason, index: idx + 1)
                         }
                     } else if let error = errorMessage {
-                        Text(error).foregroundStyle(.red)
+                        Text(error).foregroundStyle(Theme.warning)
                     }
                 }
             }
             .sheet(item: $recipeToPlan) { recipe in
                 MealPlannerSheet(recipe: recipe, initialDate: prefilledDate)
             }
-            .navigationTitle("AI Assistant")
+            .navigationTitle("Suggest a Meal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Recommend") { generate() }
+                    Button("Suggest") { generate() }
                         .disabled(isGenerating || allRecipes.isEmpty)
                 }
             }
@@ -159,19 +159,12 @@ struct RecommendationSheet: View {
     }
     
     private func resultSection(recipe: Recipe, reason: String, index: Int) -> some View {
-        Section("Chef's Suggestion #\(index)") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(reason)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .italic()
-
-                RecipeSquare(recipe: recipe)
-                    .frame(height: 180)
+        Section("Suggestion \(index)") {
+            VStack(alignment: .leading, spacing: 10) {
+                DishRow(recipe: recipe, detail: "\(recipe.prepTime.totalMinutes) min · \(recipe.type.info.name)")
+                Text(reason).font(.subheadline).foregroundStyle(Theme.muted)
             }
-            .padding(.vertical, 8)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+            .padding(.vertical, 6)
 
             Button {
                 if let onAccept {
@@ -180,12 +173,11 @@ struct RecommendationSheet: View {
                     recipeToPlan = recipe
                 }
             } label: {
-                Text(onAccept != nil ? "Accept Suggestion" : "Plan this Meal")
-                    .frame(maxWidth: .infinity)
+                Text("Plan This")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.block)
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 16, leading: 0, bottom: 0, trailing: 0))
+            .listRowInsets(EdgeInsets())
         }
     }
     

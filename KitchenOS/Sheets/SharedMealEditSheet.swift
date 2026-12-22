@@ -47,7 +47,7 @@ struct SharedMealEditSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section("Meal") {
                     Button {
                         isPickingRecipe = true

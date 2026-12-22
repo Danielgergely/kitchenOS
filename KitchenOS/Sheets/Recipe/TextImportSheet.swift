@@ -24,7 +24,7 @@ struct TextImportSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextEditor(text: $text)
                         .frame(minHeight: 300)

@@ -20,6 +20,7 @@ struct RecipeBookDetailView: View {
     @State private var showExportFailed = false
     
     @State private var searchText = ""
+    @State private var showingFilters = false
     @State private var selectedTags: [Tag] = []
     @State private var selectedFoodTypes: [FoodType] = []
         
@@ -53,83 +54,42 @@ struct RecipeBookDetailView: View {
         return result
     }
     
-    let gridColumns = [GridItem(.adaptive(minimum: 160, maximum: 200), spacing: 16)]
-    
+    private var hasFilters: Bool { !selectedTags.isEmpty || !selectedFoodTypes.isEmpty }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                
-                // --- HEADER IMAGE ---
-                if let data = book.image, let uiImage = UIImage(data: data) {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(height: 200)
-                        .frame(maxWidth: .infinity)
-                        .clipped()
-                        .overlay {
-                            LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 260), spacing: 12)], spacing: 12) {
+                ForEach(filteredRecipes) { recipe in
+                    NavigationLink(value: recipe) {
+                        RecipeSquare(recipe: recipe) {
+                            withAnimation(.spring()) { recipe.book = nil }
                         }
+                    }
+                    .buttonStyle(.pressable)
                 }
-                
-                // --- SEARCH BAR ---
-                if !(book.recipes?.isEmpty ?? true) || !searchText.isEmpty {
-                    HStack {
-                        Spacer()
-                        ExpandableSearchBar(
-                            text: $searchText,
-                            placeholder: "Search cookbook...",
-                            selectedTags: $selectedTags,
-                            selectedFoodTypes: $selectedFoodTypes
-                        )
-                    }
-                    .padding(.horizontal)
-                }
-                
-                // --- RECIPE GRID ---
-                LazyVGrid(columns: gridColumns, spacing: 16) {
-                        AddPlaceholderSquare(title: "New Recipe", icon: "plus") {
-                            isShowingAddRecipeSheet = true
-                        }
-                        .frame(height: 160)
-                        
-                        ForEach(filteredRecipes) { recipe in
-                            NavigationLink(value: recipe) {
-                                RecipeSquare(recipe: recipe) {
-                                    withAnimation(.spring()) {
-                                        recipe.book = nil
-                                    }
-                                }
-                                .frame(height: 160)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal)
-                if book.recipes?.isEmpty ?? true {
-                    // Empty State
-                    VStack(spacing: 16) {
-                        Image(systemName: "text.book.closed")
-                            .font(.system(size: 48))
-                            .foregroundStyle(.tertiary)
-                        Text("This cookbook is empty.")
-                            .font(.headline)
-                        Text("Open a recipe and tap the bookmark icon to add it to '\(book.title)'.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 32)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 40)
+                if searchText.isEmpty && !hasFilters {
+                    AddPlaceholderSquare(title: "New Recipe") { isShowingAddRecipeSheet = true }
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            if filteredRecipes.isEmpty && (hasFilters || !searchText.isEmpty) {
+                ContentUnavailableView.search(text: searchText)
+            }
+        }
+        .themedGround()
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search cookbook")
+        .sheet(isPresented: $showingFilters) {
+            FilterSelectorPopover(selectedTags: $selectedTags, selectedFoodTypes: $selectedFoodTypes)
+                .presentationDetents([.medium, .large])
         }
         .navigationTitle(book.title)
-        .navigationSubtitle((book.recipes?.count.description ?? "0") + " Recipes")
+        .navigationSubtitle((book.recipes?.count.description ?? "0") + " recipes")
         .navigationBarTitleDisplayMode(.large)
-        .edgesIgnoringSafeArea(book.image != nil ? .top : [])
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Filter", systemImage: hasFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") { showingFilters = true }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     if let url = DataExchangeService.exportBook(book) {

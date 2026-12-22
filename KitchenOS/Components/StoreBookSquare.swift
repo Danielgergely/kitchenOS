@@ -12,66 +12,39 @@ struct StoreBookSquare: View {
     let onAction: () -> Void
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            
-            // --- Cover Image ---
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    if let urlString = book.coverImageUrl, let url = URL(string: urlString) {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image.resizable().scaledToFill()
-                            } else if phase.error != nil {
-                                placeholder
-                            } else {
-                                ZStack {
-                                    Color(uiColor: .secondarySystemBackground)
-                                    ProgressView()
-                                }
-                            }
-                        }
-                    } else {
-                        placeholder
-                    }
-                }
-                .clipped()
-                .accessibilityHidden(true)
-
-            // --- Details & Button Area ---
-            VStack(alignment: .leading, spacing: 4) {
-                Text(book.title)
-                    .font(.headline)
-                    .lineLimit(2, reservesSpace: true)
-
-                if let count = book.recipeCount {
-                    Text("\(count) Recipes")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                BookActionButton(action: action, onTap: onAction)
-                    .padding(.top, 6)
+        let style = BlockStyle.book(book.title)
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(book.title).font(.block(.headline, .heavy)).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                if let count = book.recipeCount { Text("\(count) recipes").font(.block(.footnote, .bold)) }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding([.horizontal, .top], 16)
+            BookPlate(url: book.coverImageUrl, size: 130)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .offset(x: 26)
+            BookActionButton(action: action, onTap: onAction).padding([.horizontal, .bottom], 12)
         }
-        // --- CARD STYLING ---
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 4)
+        .foregroundStyle(style.ink)
+        .background(style.fill)
+        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
         .contentShape(Rectangle())
-    }
-
-    private var placeholder: some View {
-        ZStack {
-            Color(uiColor: .secondarySystemBackground)
-            Image(systemName: "book.closed").foregroundStyle(.tertiary).font(.largeTitle)
-        }
     }
 }
 
+/// A store book's cover on a plate, a book symbol without one.
+struct BookPlate: View {
+    let url: String?
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Plate(symbol: .system("book.fill"), size: size)
+            if let url, let link = URL(string: url) {
+                AsyncImage(url: link) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                    .frame(width: size, height: size)
+                    .clipShape(Circle())
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}

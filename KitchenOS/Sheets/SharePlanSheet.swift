@@ -33,7 +33,9 @@ struct SharePlanSheet: View {
                 content
                 Spacer()
             }
-            .padding(32)
+            .padding(24)
+            .frame(maxWidth: .infinity)
+            .themedGround()
             .navigationTitle("Share Meal Plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -76,12 +78,14 @@ struct SharePlanSheet: View {
     private func readyView(url: URL) -> some View {
         VStack(spacing: 28) {
             Image(systemName: "person.2.fill")
-                .font(.system(size: 64))
-                .foregroundStyle(.blue)
+                .font(.system(size: 52, weight: .bold))
+                .foregroundStyle(Theme.onBright)
+                .frame(width: 150, height: 150)
+                .background(Theme.green, in: Circle())
 
             VStack(spacing: 8) {
                 Text("Invite someone to your plan")
-                    .font(.title2.bold())
+                    .font(.block(.title, .black))
                 Text(coordinator.isLinkPublic
                      ? "Anyone with this link can join and edit your meal plan."
                      : "This link lets one person join and edit your meal plan.")
@@ -101,8 +105,7 @@ struct SharePlanSheet: View {
                     .truncationMode(.middle)
             }
             .padding(12)
-            .background(Color(uiColor: .secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .background(Theme.card, in: Capsule())
 
             VStack(spacing: 12) {
                 // ShareLink: opens the native iOS share sheet (Messages, AirDrop, Mail, etc.)
@@ -112,13 +115,8 @@ struct SharePlanSheet: View {
                     message: Text("I'm using MealOS to plan our meals. Tap the link to join my household plan.")
                 ) {
                     Label("Send Invite Link", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(.blue)
-                        .foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .font(.body.bold())
                 }
+                .buttonStyle(.block)
 
                 Button {
                     UIPasteboard.general.url = url
@@ -131,11 +129,8 @@ struct SharePlanSheet: View {
                         isCopied ? "Copied!" : "Copy Link",
                         systemImage: isCopied ? "checkmark" : "link"
                     )
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color(uiColor: .secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
+                .buttonStyle(BlockButtonStyle(fill: Theme.card, ink: Theme.ink, height: 50))
 
                 if !coordinator.isLinkPublic {
                     Button("New Link for Someone Else") {
@@ -150,11 +145,13 @@ struct SharePlanSheet: View {
     private func errorView(message: String) -> some View {
         VStack(spacing: 20) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(.orange)
+                .font(.system(size: 48, weight: .bold))
+                .foregroundStyle(Theme.onBright)
+                .frame(width: 130, height: 130)
+                .background(Theme.orange, in: Circle())
 
             Text("Couldn't Create Share Link")
-                .font(.title3.bold())
+                .font(.block(.title2, .black))
 
             Text(message)
                 .multilineTextAlignment(.center)
@@ -163,7 +160,7 @@ struct SharePlanSheet: View {
             Button("Try Again") {
                 Task { await createShare() }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.block)
 
             Button("Open iCloud Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) {

@@ -18,7 +18,7 @@ struct TagSelectorSheet: View {
     
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 if allTags.isEmpty {
                     ContentUnavailableView(
                         "No Tags",
@@ -48,7 +48,7 @@ struct TagSelectorSheet: View {
                                     if isSelected {
                                         Image(systemName: "checkmark.circle.fill")
                                             .font(.title3)
-                                            .foregroundStyle(.blue)
+                                            .foregroundStyle(Theme.ink)
                                             .transition(.scale.combined(with: .opacity))
                                     }
                                 }

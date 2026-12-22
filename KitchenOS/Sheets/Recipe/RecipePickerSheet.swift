@@ -29,12 +29,11 @@ struct RecipePickerSheet: View {
     
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 Section {
                     CookingTypeSelector(selection: $selectedCookingType)
-                        .padding(.vertical, 4)
-                } header: {
-                    Text("Meal Type")
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
                 
                 if selectedCookingType == .homeCooked {
@@ -43,10 +42,11 @@ struct RecipePickerSheet: View {
                         Button {
                             showingRecommendation = true
                         } label: {
-                            Label("Ask Chef AI for a Suggestion...", systemImage: "wand.and.stars")
-                                .font(.headline)
-                                .foregroundStyle(.blue)
+                            Label("Suggest a Meal", systemImage: "wand.and.stars")
                         }
+                        .buttonStyle(BlockButtonStyle(fill: Theme.yellow, ink: Theme.onBright, height: 52))
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                     }
                     
                     Section {
@@ -58,32 +58,13 @@ struct RecipePickerSheet: View {
                                     onSelectRecipe(recipe)
                                     dismiss()
                                 } label: {
-                                    HStack {
-                                        if let data = recipe.image, let uiImage = UIImage(data: data) {
-                                            Image(uiImage: uiImage)
-                                                .resizable()
-                                                .scaledToFill()
-                                                .frame(width: 40, height: 40)
-                                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                                        } else {
-                                            RoundedRectangle(cornerRadius: 6)
-                                                .fill(Color.secondary.opacity(0.2))
-                                                .frame(width: 40, height: 40)
-                                                .overlay {
-                                                    Image(systemName: "fork.knife").font(.caption).foregroundStyle(.secondary)
-                                                }
-                                        }
-                                        
-                                        VStack(alignment: .leading) {
-                                            Text(recipe.title).foregroundStyle(.primary)
-                                            Text(recipe.type.rawValue).font(.caption).foregroundStyle(.secondary)
-                                        }
-                                    }
+                                    DishRow(recipe: recipe, detail: "\(recipe.prepTime.totalMinutes) min · \(recipe.type.info.name)")
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     } header: {
-                        Text("Select Recipe")
+                        Text("Recipes")
                     }
                 } else {
                     Section {
@@ -93,8 +74,8 @@ struct RecipePickerSheet: View {
                     }
                 }
             }
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search recipes...")
-            .navigationTitle("Select Meal")
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search recipes")
+            .navigationTitle("Pick a Meal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

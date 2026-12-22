@@ -12,32 +12,17 @@ struct BookActionButton: View {
     let onTap: () -> Void
 
     var body: some View {
-        if prominent {
-            Button(action: onTap) {
-                label.frame(minWidth: 160)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+        Button(action: onTap) { label }
+            .buttonStyle(prominent ? BlockButtonStyle(fill: Theme.onBright, ink: .white)
+                                   : BlockButtonStyle(fill: .white, ink: Theme.onBright, height: 44))
             .disabled(!isEnabled)
-        } else {
-            Button(action: onTap) {
-                label
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .disabled(!isEnabled)
-        }
     }
 
     @ViewBuilder
     private var label: some View {
         switch action {
         case .loading, .working:
-            ProgressView().controlSize(.small)
+            ProgressView().controlSize(.small).tint(prominent ? .white : Theme.onBright)
         case .unavailable:
             Text("Not Available")
         case .buy(let price):

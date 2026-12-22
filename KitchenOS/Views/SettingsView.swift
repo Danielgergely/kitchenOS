@@ -41,7 +41,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 // --- ICLOUD ACCOUNT SECTION ---
                 // Note on "Sign in with Apple": not used here because CloudKit IS the identity
                 // system. Your iCloud account (Apple ID) authenticates you automatically —
@@ -243,7 +243,7 @@ struct SettingsView: View {
                         Text(reason).foregroundStyle(.secondary)
                     } else {
                         Label("Available", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
+                            .foregroundStyle(Theme.ink)
                             .labelStyle(.titleAndIcon)
                     }
                 } label: {
@@ -360,7 +360,7 @@ struct SettingsView: View {
         LabeledContent {
             Text("\(usage.used) of \(usage.quota) used")
                 .monospacedDigit()
-                .foregroundStyle(usage.used >= usage.quota ? .orange : .secondary)
+                .foregroundStyle(usage.used >= usage.quota ? Theme.warning : .secondary)
         } label: {
             Label(title, systemImage: systemImage)
         }
@@ -394,11 +394,11 @@ struct SettingsView: View {
             ProgressView().scaleEffect(0.8)
         case .ready:
             Label("Ready", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(Theme.ink)
                 .labelStyle(.titleAndIcon)
         case .failed:
             Label("Failed", systemImage: "xmark.circle.fill")
-                .foregroundStyle(.red)
+                .foregroundStyle(Theme.warning)
                 .labelStyle(.titleAndIcon)
         case nil:
             EmptyView()
@@ -408,7 +408,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var aiEngineFooter: some View {
         if case .failed(let message) = connectionStatus {
-            Text(message).foregroundStyle(.red)
+            Text(message).foregroundStyle(Theme.warning)
         } else if aiProviderRaw == AIProvider.automatic.rawValue {
             Text("Imports use Apple's on-device model where Apple Intelligence is available, then your Mac if a server is entered, then MealOS Cloud while this month's free cloud imports last, then simple text rules that work offline. Suggestions use your Mac if set, then MealOS Cloud, then rules based on your preferences.")
         } else if aiProviderRaw == AIProvider.local.rawValue {
@@ -425,19 +425,19 @@ struct SettingsView: View {
         switch sharing.iCloudStatus {
         case .available:
             Label("Signed In", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(Theme.ink)
                 .labelStyle(.titleAndIcon)
         case .noAccount:
             Label("Not Signed In", systemImage: "xmark.circle.fill")
-                .foregroundStyle(.red)
+                .foregroundStyle(Theme.warning)
                 .labelStyle(.titleAndIcon)
         case .restricted:
             Label("Restricted", systemImage: "exclamationmark.circle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(Theme.warning)
                 .labelStyle(.titleAndIcon)
         case .temporarilyUnavailable:
             Label("Temporarily Unavailable", systemImage: "clock.badge.exclamationmark")
-                .foregroundStyle(.orange)
+                .foregroundStyle(Theme.warning)
                 .labelStyle(.titleAndIcon)
         default:
             HStack(spacing: 6) {

@@ -24,11 +24,11 @@ struct VoteRow<Badge: View>: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if isEditable {
-                button(1, symbol: "hand.thumbsup", tint: .green, label: "Liked it")
-                button(-1, symbol: "hand.thumbsdown", tint: .orange, label: "Didn't like it")
+                button(1, symbol: "hand.thumbsup", tint: Theme.green, label: "Liked it")
+                button(-1, symbol: "hand.thumbsdown", tint: Theme.orange, label: "Didn't like it")
             } else if value != 0 {
                 Image(systemName: value > 0 ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
-                    .foregroundStyle(value > 0 ? .green : .orange)
+                    .foregroundStyle(Theme.ink)
                     .frame(width: 44, height: 44)
             }
         }
@@ -45,9 +45,9 @@ struct VoteRow<Badge: View>: View {
         } label: {
             Image(systemName: isOn ? symbol + ".fill" : symbol)
                 .font(.title3)
-                .foregroundStyle(isOn ? Color.white : tint)
+                .foregroundStyle(isOn ? Theme.onBright : Theme.ink)
                 .frame(width: 48, height: 44)
-                .background(Capsule().fill(isOn ? tint : tint.opacity(0.12)))
+                .background(Capsule().fill(isOn ? tint : Theme.raised))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -96,7 +96,7 @@ struct MealVoteSheet: View {
     private var content: some View {
         let votes = HouseholdStore.resolvedVotes(meal)
         return NavigationStack {
-            List {
+            ThemedList {
                 Section {
                     ForEach(members) { member in
                         VoteRow(name: member.name, value: votes[member.id] ?? 0) { value in
@@ -136,14 +136,14 @@ struct VoteChips: View {
     let likes: [HouseholdMember]
     let dislikes: [HouseholdMember]
     var showsFaces = false
-    /// White text over a photo.
+    /// White text, for the dark dinner block.
     var onImage = false
 
     var body: some View {
         if !likes.isEmpty || !dislikes.isEmpty {
             HStack(spacing: 6) {
-                if !likes.isEmpty { chip(likes, symbol: "hand.thumbsup.fill", tint: .green) }
-                if !dislikes.isEmpty { chip(dislikes, symbol: "hand.thumbsdown.fill", tint: .orange) }
+                if !likes.isEmpty { chip(likes, symbol: "hand.thumbsup.fill", tint: Theme.green) }
+                if !dislikes.isEmpty { chip(dislikes, symbol: "hand.thumbsdown.fill", tint: Theme.orange) }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(VoteText.summary(likes: likes.map(\.name), dislikes: dislikes.map(\.name)))
@@ -161,11 +161,11 @@ struct VoteChips: View {
                 Text("\(members.count)").monospacedDigit()
             }
         }
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(onImage ? Color.white : tint)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(onImage ? Color.black.opacity(0.35) : tint.opacity(0.14)))
+        .font(.block(.caption, .bold))
+        .foregroundStyle(onImage ? Color.white : Theme.onBright)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background((onImage ? Color.white : Theme.onBright).opacity(0.16), in: Capsule())
     }
 }
 
@@ -186,17 +186,18 @@ struct HowWasItRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Text("How was it?")
-                    .font(.subheadline.weight(.medium))
+                    .font(.block(.subheadline, .bold))
                 Spacer()
-                Image(systemName: "hand.thumbsup").foregroundStyle(.green)
-                Image(systemName: "hand.thumbsdown").foregroundStyle(.orange)
+                Image(systemName: "hand.thumbsup.fill")
+                Image(systemName: "hand.thumbsdown.fill")
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: .secondarySystemGroupedBackground)))
-            .contentShape(Rectangle())
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 20)
+            .frame(minHeight: 48)
+            .background(Theme.card, in: Capsule())
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel("How was it? Rate this meal")
     }
 }
@@ -226,7 +227,7 @@ struct SharedMealVoteSheet: View {
         let mine = sharedPlan.voterKey.flatMap { votes[$0]?.value } ?? 0
         let others = SharedVotes.active(votes).filter { $0.key != sharedPlan.voterKey }
         NavigationStack {
-            List {
+            ThemedList {
                 Section {
                     if !hasName {
                         TextField("Your name", text: $nameDraft)
@@ -284,8 +285,8 @@ struct SharedVoteChips: View {
         let dislikes = active.filter { $0.vote.value < 0 }.map(\.vote.name)
         if !active.isEmpty {
             HStack(spacing: 6) {
-                if !likes.isEmpty { chip(likes.count, symbol: "hand.thumbsup.fill", tint: .green) }
-                if !dislikes.isEmpty { chip(dislikes.count, symbol: "hand.thumbsdown.fill", tint: .orange) }
+                if !likes.isEmpty { chip(likes.count, symbol: "hand.thumbsup.fill", tint: Theme.green) }
+                if !dislikes.isEmpty { chip(dislikes.count, symbol: "hand.thumbsdown.fill", tint: Theme.orange) }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(VoteText.summary(likes: likes, dislikes: dislikes))
@@ -297,10 +298,10 @@ struct SharedVoteChips: View {
             Image(systemName: symbol)
             Text("\(count)").monospacedDigit()
         }
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(onImage ? Color.white : tint)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(onImage ? Color.black.opacity(0.35) : tint.opacity(0.14)))
+        .font(.block(.caption, .bold))
+        .foregroundStyle(onImage ? Color.white : Theme.onBright)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background((onImage ? Color.white : Theme.onBright).opacity(0.16), in: Capsule())
     }
 }

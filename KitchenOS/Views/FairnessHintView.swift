@@ -3,7 +3,7 @@
 //  KitchenOS
 //
 //  "Mia hasn't had a favourite since Monday · Plan Pasta al limone (Mia 👍 twice)",
-//  planned into the next free slot in one tap. Week Plan and the Household widget.
+//  planned into the next free slot in one tap. Today and Plan.
 //
 
 import SwiftUI
@@ -27,8 +27,6 @@ struct FairnessHintModel {
 }
 
 struct FairnessHintView: View {
-    /// Compact width: a rounded card inside the day page instead of a full-width bar.
-    var isCard = false
     let onPlan: (Recipe, LeftoverSuggester.Slot) -> Void
 
     @Query private var members: [HouseholdMember]
@@ -41,17 +39,8 @@ struct FairnessHintView: View {
         if let model = FairnessHintModel.make(members: members, meals: meals, recipes: recipes, days: days,
                                               preferences: RecordDeduplicator.canonicalPreferences(preferences)) {
             FairnessHintContent(model: model, onPlan: onPlan)
-                .padding(.horizontal, 16)
-                .padding(.vertical, isCard ? 12 : 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background {
-                    if isCard {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                    } else {
-                        Rectangle().fill(.bar)
-                    }
-                }
+                .foregroundStyle(Theme.ink)
+                .cardBlock(padding: 16)
         }
     }
 }
@@ -65,11 +54,11 @@ struct FairnessHintContent: View {
             if let member = model.member { MemberBadge(member: member, size: 36) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.hint.headline())
-                    .font(.subheadline.weight(.semibold))
+                    .font(.block(.subheadline))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(detail)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.block(.footnote, .semibold))
+                    .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -78,9 +67,7 @@ struct FairnessHintContent: View {
                     HapticManager.notification(type: .success)
                     onPlan(model.recipe, slot)
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .font(.subheadline.weight(.semibold))
+                .buttonStyle(PlanPillStyle())
                 .accessibilityLabel("Plan \(model.hint.recipeTitle) for \(LeftoverText.slot(slot))")
             }
         }

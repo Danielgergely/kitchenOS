@@ -22,8 +22,8 @@ struct MealNotesSheet: View {
                     TextEditor(text: $meal.notes)
                         .padding(8)
                         .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color(uiColor: .secondarySystemBackground))
+                            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                                .fill(Theme.card)
                         )
                         .padding()
                 } else {
