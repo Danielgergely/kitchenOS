@@ -71,7 +71,8 @@ struct RecipeLibraryView: View {
     
     @State private var showingFilters = false
 
-    private let gridColumns = [GridItem(.adaptive(minimum: 160, maximum: 260), spacing: 12)]
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var gridColumns: [GridItem] { .dishTiles(typeSize) }
     private var hasFilters: Bool { !selectedTags.isEmpty || !selectedFoodTypes.isEmpty }
 
     var body: some View {

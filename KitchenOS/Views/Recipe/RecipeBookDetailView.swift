@@ -12,6 +12,7 @@ struct RecipeBookDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     @Bindable var book: RecipeBook
+    @Environment(\.dynamicTypeSize) private var typeSize
     
     @State private var isShowingEditSheet = false
     @State private var deleteWhenGone = false
@@ -58,7 +59,7 @@ struct RecipeBookDetailView: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 260), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: .dishTiles(typeSize), spacing: 12) {
                 ForEach(filteredRecipes) { recipe in
                     NavigationLink(value: recipe) {
                         RecipeSquare(recipe: recipe) {

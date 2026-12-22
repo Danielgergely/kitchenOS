@@ -15,6 +15,7 @@ struct ShoppingListView: View {
     @Query(sort: \ShoppingItem.createdAt, order: .forward) private var items: [ShoppingItem]
 
     @State private var planSummary: ShoppingListBuilder.Summary?
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showsAtHome = false
 
     private var toBuy: [ShoppingItem] { items.filter { !$0.coveredByPantry } }
@@ -205,14 +206,17 @@ struct ShoppingListView: View {
                     .overlay {
                         if item.isChecked { Image(systemName: "checkmark").font(.subheadline.weight(.black)).foregroundStyle(Theme.onBright) }
                     }
-                Text(item.name)
-                    .font(.block(.body, .bold))
-                    .strikethrough(item.isChecked)
-                    .foregroundStyle(item.isChecked ? Theme.muted : Theme.ink)
-                Spacer(minLength: 8)
-                Text(item.unit.quantity(item.amount))
-                    .font(.block(.subheadline, .medium))
-                    .foregroundStyle(Theme.muted)
+                let texts = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
+                texts {
+                    Text(item.name)
+                        .font(.block(.body, .bold))
+                        .strikethrough(item.isChecked)
+                        .foregroundStyle(item.isChecked ? Theme.muted : Theme.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(item.unit.quantity(item.amount))
+                        .font(.block(.subheadline, .medium))
+                        .foregroundStyle(Theme.muted)
+                }
             }
             .frame(minHeight: 48)
             .contentShape(Rectangle())

@@ -21,7 +21,7 @@ Store Connect.
 ## Tests
 
 `KitchenOSTests` holds the smart-ingredient suite (normalization, unit/density
-conversion, shopping-list aggregation) and `PantryTests` (stock, cooking, receipts). `KitchenOSUITests` is still a template stub.
+conversion, shopping-list aggregation) and `PantryTests` (stock, cooking, receipts). `KitchenOSUITests` has `WeekPagerTests` (run on an iPhone and an iPad) and `PromoTourTests`, which drives the app for the promo video and skips itself unless `TEST_RUNNER_PROMO_PHOTOS` is set.
 
 ```bash
 xcodebuild test -scheme KitchenOS -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' -only-testing:KitchenOSTests

@@ -133,6 +133,7 @@ struct WeekPlanView: View {
                     .frame(minHeight: 44)
                     .background(Theme.card, in: Capsule())
                     .buttonStyle(.pressable)
+                    .accessibilityLabel("Back to this week")
             }
             roundButton("chevron.left", label: "Previous week") { show(week: weekOffset - 1) }
             roundButton("chevron.right", label: "Next week") { show(week: weekOffset + 1) }

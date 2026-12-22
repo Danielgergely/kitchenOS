@@ -127,7 +127,7 @@ struct RecipeDetailView: View {
                 .background(Theme.card, in: UnevenRoundedRectangle(topLeadingRadius: 36, topTrailingRadius: 36, style: .continuous))
             }
         }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom) {
             cookButton.padding(.horizontal, 16).padding(.vertical, 8)
         }
         .background(Theme.card.ignoresSafeArea())

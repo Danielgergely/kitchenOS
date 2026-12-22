@@ -28,7 +28,7 @@ enum FoodType: String, Codable, CaseIterable {
         case .soup:      return .init(name: rawValue, icon: "noodles")
         case .salad:     return .init(name: rawValue, icon: "vegetable.lettuce")
         case .mainDish:  return .init(name: rawValue, icon: "main.dish")
-        case .desert:    return .init(name: rawValue, icon: "birthday.cake")
+        case .desert:    return .init(name: "Dessert", icon: "birthday.cake")
         case .snack:     return .init(name: rawValue, icon: "cookies")
         case .side:      return .init(name: rawValue, icon: "french.fries")
         case .other:     return .init(name: rawValue, icon: "paella")

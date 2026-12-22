@@ -18,7 +18,11 @@ struct TodayView: View {
 
     @State private var desk = PlanDesk()
     @State private var isWide = false
+    #if DEBUG
+    @State private var isEditing = SampleData.screen == "editTiles"
+    #else
     @State private var isEditing = false
+    #endif
     @State private var date = Calendar.current.startOfDay(for: Date())
     @AppStorage(PlanSource.storageKey) private var planSource: PlanSource = .mine
 

@@ -14,6 +14,7 @@ struct PantryView: View {
 
     @State private var editing: PantryEditTarget?
     @State private var showsCamera = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showsPhotoPicker = false
     @State private var photoSelection: [PhotosPickerItem] = []
     @State private var isScanning = false
@@ -179,7 +180,7 @@ struct PantryView: View {
     }
 
     private func tiles(_ items: [PantryItem]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 280 : 150), spacing: 10)], spacing: 10) {
             ForEach(items) { item in
                 Button { editing = .existing(item) } label: { PantryTile(item: item) }
                     .buttonStyle(.pressable)

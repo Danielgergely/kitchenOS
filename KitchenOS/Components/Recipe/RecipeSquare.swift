@@ -14,13 +14,14 @@ struct DishTile: View {
     var imageData: Data?
     var symbol: PlateSymbol
     let style: BlockStyle
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Color.clear
-            .aspectRatio(0.94, contentMode: .fit)
+            .aspectRatio(typeSize.isAccessibilitySize ? 1.7 : 0.94, contentMode: .fit)
             .overlay {
                 GeometryReader { geo in
-                    let plate = geo.size.width * 0.7
+                    let plate = geo.size.width * (typeSize.isAccessibilitySize ? 0.42 : 0.7)
                     ZStack(alignment: .topLeading) {
                         Plate(imageData: imageData, symbol: symbol, size: plate)
                             .offset(x: geo.size.width - plate * 0.84, y: geo.size.height - plate * 0.8)
@@ -101,5 +102,13 @@ private struct CookbookMenu: View {
             }
             .pickerStyle(.menu)
         }
+    }
+}
+
+extension [GridItem] {
+    /// Dish tiles go one per row at the largest text sizes, so titles don't get cut.
+    static func dishTiles(_ size: DynamicTypeSize) -> [GridItem] {
+        size.isAccessibilitySize ? [GridItem(.adaptive(minimum: 280, maximum: 480), spacing: 12)]
+            : [GridItem(.adaptive(minimum: 160, maximum: 260), spacing: 12)]
     }
 }
