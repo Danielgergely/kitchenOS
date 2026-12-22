@@ -10,18 +10,20 @@ import SwiftData
 enum TagColor: String, Codable, CaseIterable {
     case red, orange, yellow, green, blue, purple, pink, indigo
     
-    var displayColor: Color {
+    var style: BlockStyle {
         switch self {
-        case .red: return .red
-        case .orange: return .orange
-        case .yellow: return .yellow
-        case .green: return .green
-        case .blue: return .blue
-        case .purple: return .purple
-        case .pink: return .pink
-        case .indigo: return .indigo
+        case .red: BlockStyle(fill: Color(hex: 0xF08A86), ink: Theme.onBright)
+        case .orange: .orange
+        case .yellow: .yellow
+        case .green: .green
+        case .blue: .blue
+        case .purple: .aubergine
+        case .pink: .pink
+        case .indigo: BlockStyle(fill: Color(hex: 0x3B55A5), ink: .white)
         }
     }
+
+    var displayColor: Color { style.fill }
 }
 
 @Model

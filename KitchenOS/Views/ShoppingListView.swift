@@ -57,7 +57,7 @@ struct ShoppingListView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if isWide {
-                    HStack(alignment: .top, spacing: 4) {
+                    HStack(alignment: .top, spacing: 12) {
                         progressBlock(isTall: true).frame(width: 300).padding(.leading, 16).padding(.top, 8)
                         list
                     }

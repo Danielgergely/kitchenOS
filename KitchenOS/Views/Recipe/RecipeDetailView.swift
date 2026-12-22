@@ -138,20 +138,17 @@ struct RecipeDetailView: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 16) {
                 header.padding(.trailing, 16)
-                Spacer(minLength: 0)
+                // The plate takes what the text leaves over, so it never covers it.
+                GeometryReader { geo in
+                    let size = min(geo.size.width * 1.05, geo.size.height)
+                    Plate(imageData: recipe.image, symbol: .food(recipe.type), size: size)
+                        .position(x: geo.size.width + 28 - size * 0.36, y: geo.size.height / 2)
+                }
                 cookButton
             }
             .foregroundStyle(style.ink)
             .padding(28)
             .frame(maxWidth: 460, maxHeight: .infinity, alignment: .topLeading)
-            .background {
-                GeometryReader { geo in
-                    let size = min(geo.size.width * 0.95, geo.size.height * 0.72)
-                    Plate(imageData: recipe.image, symbol: .food(recipe.type), size: size)
-                        .foregroundStyle(style.ink)
-                        .position(x: geo.size.width - size * 0.36, y: geo.size.height * 0.6)
-                }
-            }
             .background(style.fill)
             .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
             .padding(.leading, 16)
@@ -193,7 +190,7 @@ struct RecipeDetailView: View {
             if !(recipe.tags ?? []).isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(recipe.tags ?? []) { TagPill(tag: $0, isSelected: false) }
+                        ForEach(recipe.tags ?? []) { TagPill(tag: $0) }
                     }
                 }
             }

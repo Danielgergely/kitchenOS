@@ -151,11 +151,12 @@ struct TodayTiles: View {
         case .shopping:
             TileBlock(value: "\(toBuy.count)", label: "to buy", style: .card) { onOpen(.shopping) }
         case .useSoon:
-            TileBlock(value: "\(PantryStock.useSoon(pantry).count)", label: "use soon", style: .orange) { onOpen(.pantry) }
+            let due = PantryStock.useSoon(pantry).count
+            TileBlock(value: "\(due)", label: "use soon", style: due == 0 ? .card : .orange) { onOpen(.pantry) }
         case .leftoverScore:
             let score = LeftoverReport.build(start: Date(), meals: meals, pantry: pantry, recipes: recipes, preferences: preferences.first,
                                              household: HouseholdStore.taste(members: members, meals: meals)).result.score
-            TileBlock(value: score.map { "\($0)" } ?? "–", label: "leftover score", style: .green) { onOpen(.plan) }
+            TileBlock(value: score.map { "\($0)" } ?? "–", label: "leftover score", style: score == nil ? .card : .green) { onOpen(.plan) }
         case .household:
             let votes = weekVotes
             TileBlock(value: "\(votes.likes) 👍 \(votes.dislikes) 👎", label: "last 7 days", style: .card)

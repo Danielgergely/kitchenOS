@@ -19,7 +19,7 @@ struct TagPill: View {
         .font(.block(.caption, .bold))
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .foregroundStyle(isSelected ? Theme.ground : Theme.ink)
-        .background(isSelected ? Theme.ink : Theme.card, in: Capsule())
+        .foregroundStyle(isSelected ? tag.color.style.ink : Theme.ink)
+        .background(isSelected ? tag.color.style.fill : Theme.card, in: Capsule())
     }
 }

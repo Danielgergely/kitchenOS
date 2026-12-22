@@ -205,7 +205,7 @@ struct WeekPlanView: View {
                     ScrollView {
                         matrix(offset, style: .rows, selected: selectedDay)
                             .padding(.horizontal, 12)
-                            .padding(.bottom, 40)
+                            .padding(.bottom, 110)
                     }
                 }
                 ScrollView {
@@ -229,20 +229,26 @@ struct WeekPlanView: View {
                         hints(offset)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 40)
+                    .padding(.bottom, 60)
                 }
             }
         }
     }
 
     private func weekPager(@ViewBuilder page: @escaping (Int) -> some View) -> some View {
-        TabView(selection: Binding(get: { weekOffset }, set: { show(week: $0) })) {
-            ForEach(-26...26, id: \.self) { offset in
-                page(offset).tag(offset)
+        // Not a page-style TabView: that one cuts its content off above the tab bar.
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(-26...26, id: \.self) { offset in
+                    page(offset).containerRelativeFrame(.horizontal)
+                }
             }
+            .scrollTargetLayout()
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        // Pages run behind the tab bar; their content ends above it.
+        .scrollTargetBehavior(.paging)
+        .scrollIndicators(.hidden)
+        .scrollPosition(id: Binding(get: { weekOffset }, set: { if let week = $0 { show(week: week) } }))
+        .clipped()
         .ignoresSafeArea(.container, edges: .bottom)
     }
 

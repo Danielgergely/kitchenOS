@@ -23,6 +23,10 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var remoteChangeTask: Task<Void, Never>?
 
+    #if DEBUG
+    @State private var showsDebugSheet = false
+    #endif
+
     init() { Theme.applyNavigationFonts() }
 
     var body: some View {
@@ -47,12 +51,18 @@ struct ContentView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView().themedRoot()
         }
+        #if DEBUG
+        .sheet(isPresented: $showsDebugSheet) {
+            DebugSheet(name: UserDefaults.standard.string(forKey: "debugSheet") ?? "").themedRoot()
+        }
+        #endif
         .themedRoot()
         .onAppear {
             #if DEBUG
             SampleData.seedIfRequested(in: modelContext)
             if let initial = SampleData.initialTab { tab = initial }
             if UserDefaults.standard.bool(forKey: "debugSettings") { showSettings = true }
+            if UserDefaults.standard.string(forKey: "debugSheet") != nil { showsDebugSheet = true }
             #endif
         }
         .task {

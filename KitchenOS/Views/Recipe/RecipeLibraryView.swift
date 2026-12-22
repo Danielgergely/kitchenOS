@@ -198,13 +198,19 @@ struct RecipeLibraryView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             #if DEBUG
-            .onAppear {
-                if SampleData.startsInStore { scope = .store }
-                if ["recipe", "cook", "editor"].contains(SampleData.screen ?? ""), let r = SampleData.showcase(allRecipes) { path.append(r) }
-            }
+            .onAppear(perform: openDebugScreen)
             #endif
         }
     }
+
+    #if DEBUG
+    private func openDebugScreen() {
+        if SampleData.startsInStore { scope = .store }
+        let screen = SampleData.screen ?? ""
+        if screen == "cookbooks" { scope = .books }
+        if ["recipe", "cook", "editor"].contains(screen), let recipe = SampleData.showcase(allRecipes) { path.append(recipe) }
+    }
+    #endif
 
     private var activeFilters: some View {
         ScrollView(.horizontal, showsIndicators: false) {

@@ -50,10 +50,9 @@ struct RecipeBookEditorSheet: View {
                                     .scaledToFill()
                                     .frame(width: 160, height: 160)
                                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                                    .shadow(radius: 4)
                             } else {
                                 RoundedRectangle(cornerRadius: 26, style: .continuous)
-                                    .fill(Theme.raised)
+                                    .fill(Theme.card)
                                     .frame(width: 160, height: 160)
                                     .overlay {
                                         VStack(spacing: 8) {
@@ -120,7 +119,7 @@ struct RecipeBookEditorSheet: View {
                 }
                 #endif
             }
-            .navigationTitle(bookToEdit == nil ? "New Recipe Book" : "Edit Recipe Book")
+            .navigationTitle(bookToEdit == nil ? "New Cookbook" : "Edit Cookbook")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -442,7 +442,7 @@ struct ReceiptReviewSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaBar(edge: .bottom) {
                 Button {
                     pantry.commit(candidates, in: modelContext)
                     dismiss()
@@ -477,7 +477,7 @@ private struct ReceiptCandidateRow: View {
             Button {
                 candidate.isSelected.toggle()
             } label: {
-                Image(systemName: candidate.isSelected ? "checkmark.circle.fill" : "circle")
+                Image(systemName: candidate.isSelected ? "checkmark.square.fill" : "square")
                     .font(.title2)
                     .foregroundStyle(candidate.isSelected ? Color.accentColor : Color.secondary)
                     .frame(width: 44, height: 44)
@@ -495,16 +495,16 @@ private struct ReceiptCandidateRow: View {
                     TextField("Amount", value: $candidate.amount, format: .number)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
-                        .textFieldStyle(.roundedBorder)
-                        .foregroundStyle(.primary)
-                        .frame(width: 88)
+                        .padding(.horizontal, 12)
+                        .frame(width: 80, height: 36)
+                        .background(Theme.ground, in: Capsule())
                     Picker("Unit", selection: $candidate.unit) {
                         ForEach(Unit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     .labelsHidden()
                     Spacer(minLength: 0)
                     Picker("Area", selection: $candidate.area) {
-                        ForEach(PantryArea.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
+                        ForEach(PantryArea.allCases) { Text($0.title).tag($0) }
                     }
                     .labelsHidden()
                 }
