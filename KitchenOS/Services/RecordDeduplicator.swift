@@ -41,6 +41,13 @@ enum RecordDeduplicator {
         ].joined(separator: "\u{1F}")
     }
 
+    /// Which of two meals in one slot is shown. Identical twins: the one holding the votes, or they'd vanish from view.
+    static func mealPrecedes(_ a: PlannedMeal, _ b: PlannedMeal) -> Bool {
+        let sa = mealSignature(a), sb = mealSignature(b)
+        if sa != sb { return sa < sb }
+        return (a.votes ?? []).count > (b.votes ?? []).count
+    }
+
     static func prefsPrecedes(_ a: UserPreferences, _ b: UserPreferences) -> Bool {
         let ca = filledFieldCount(a), cb = filledFieldCount(b)
         if ca != cb { return ca > cb }
@@ -138,7 +145,7 @@ enum RecordDeduplicator {
                         }
                         carryOver(from: kept, to: meal)
                         // Only one twin is shown; its votes must live on that one (VoteResolver keeps the latest per member).
-                        let visible = mealSignature(meal) < mealSignature(kept) ? meal : kept
+                        let visible = mealPrecedes(meal, kept) ? meal : kept
                         let hidden = visible === meal ? kept : meal
                         for vote in hidden.votes ?? [] { vote.meal = visible }
                         hidden.votes = []

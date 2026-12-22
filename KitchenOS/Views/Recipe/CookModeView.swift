@@ -19,7 +19,7 @@ struct CookModeView: View {
     private var steps: [String] {
         recipe.instructions.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
-    private var ingredients: [Ingredient] { recipe.ingredients ?? [] }
+    private var ingredients: [Ingredient] { recipe.orderedIngredients }
     private var isLast: Bool { currentStep >= steps.count - 1 }
 
     var body: some View {

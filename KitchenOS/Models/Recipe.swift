@@ -37,6 +37,18 @@ final class Recipe {
     @Relationship(inverse: \PlannedMeal.recipe)
     var plannedMeals: [PlannedMeal]? = []
 
+    /// Ingredients as written in the recipe; ones without a position come last, by name.
+    var orderedIngredients: [Ingredient] {
+        (ingredients ?? []).sorted {
+            ($0.position ?? .max, $0.name, $0.id.uuidString) < ($1.position ?? .max, $1.name, $1.id.uuidString)
+        }
+    }
+
+    func setIngredients(_ list: [Ingredient]) {
+        for (index, ingredient) in list.enumerated() { ingredient.position = index }
+        ingredients = list
+    }
+
     // Calculated statistical values
     var timesCooked: Int {
         (plannedMeals ?? []).filter { $0.isCompleted }.count
@@ -61,7 +73,7 @@ final class Recipe {
         self.image = image
         self.type = type
         self.prepTime = prepTime
-        self.ingredients = ingredients
+        setIngredients(ingredients)
         self.tags = tags
     }
     

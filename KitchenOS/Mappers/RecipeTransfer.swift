@@ -49,7 +49,7 @@ extension TransferRecipe {
             typeRawValue: recipe.type.rawValue,
             prepTime: recipe.prepTime.prepTime,
             cookTime: recipe.prepTime.cookingTime,
-            ingredients: (recipe.ingredients ?? []).map { TransferIngredient($0, includeImage: includeImages) },
+            ingredients: recipe.orderedIngredients.map { TransferIngredient($0, includeImage: includeImages) },
             tags: (recipe.tags ?? []).map { TransferTag($0) },
             bookId: recipe.book?.id,
             servings: recipe.servings

@@ -73,6 +73,8 @@ final class Ingredient {
     var icon: String?
     @Attribute(.externalStorage) var image: Data?
     var calories: Int?
+    /// Place in the recipe's list; SwiftData relationships are unordered. Nil on recipes saved before it existed.
+    var position: Int?
     
     @Relationship(inverse: \Recipe.ingredients)
     var recipe: Recipe?

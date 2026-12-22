@@ -122,6 +122,10 @@ struct RecordDeduplicatorTests {
         #expect((hidden.votes ?? []).isEmpty)
         #expect((shown.votes ?? []).count == 2)
         #expect(HouseholdStore.events(from: meals).count == 1)
+        // Whatever order the store returns the twins in.
+        for order in [[shown, hidden], [hidden, shown]] {
+            #expect(order.min(by: RecordDeduplicator.mealPrecedes) === shown)
+        }
     }
 
     @Test func sameMealOnBothCopiesIsKeptOnceWithItsRating() throws {

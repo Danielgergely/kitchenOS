@@ -229,7 +229,7 @@ struct RecipeDetailView: View {
                 if baseServings != nil { servingsStepper }
             }
 
-            let items = recipe.ingredients ?? []
+            let items = recipe.orderedIngredients
             if items.isEmpty {
                 Text("No ingredients yet.").foregroundStyle(.secondary)
             } else {
@@ -305,7 +305,7 @@ struct RecipeDetailView: View {
 
     private func addAllToCart() {
         withAnimation(.spring()) {
-            for ingredient in recipe.ingredients ?? [] {
+            for ingredient in recipe.orderedIngredients {
                 ShoppingListAggregator.add(
                     name: ingredient.name,
                     amount: ingredient.amount * factor,

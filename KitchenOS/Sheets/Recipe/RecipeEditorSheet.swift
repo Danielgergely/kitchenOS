@@ -358,7 +358,7 @@ struct RecipeEditorSheet: View {
                     // Copies, so edits only land on the real recipe when Save is tapped.
                     // Keep each ingredient's tags — rebuilding with `tags: []` used to
                     // wipe them on every save.
-                    tempIngredients = (recipe.ingredients ?? []).map { oldIng in
+                    tempIngredients = recipe.orderedIngredients.map { oldIng in
                         Ingredient(
                             id: oldIng.id,
                             name: oldIng.name,
@@ -400,7 +400,7 @@ struct RecipeEditorSheet: View {
             existingRecipe.tags = tempTags
             
             existingRecipe.ingredients?.forEach{modelContext.delete($0)}
-            existingRecipe.ingredients = tempIngredients
+            existingRecipe.setIngredients(tempIngredients)
             
         } else {
             let newRecipe = Recipe(

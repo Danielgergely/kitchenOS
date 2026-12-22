@@ -108,10 +108,10 @@ enum PantryExpiry {
         calendar.date(byAdding: .day, value: keepDays, to: calendar.startOfDay(for: addedAt)) ?? addedAt
     }
 
-    /// Catalog first, then keywords (EN/DE/FR, Swiss receipt words included).
+    /// Catalog and pack sizes first, then keywords (EN/DE/FR, Swiss receipt words included).
     static func guessCategory(_ name: String) -> Category? {
         let key = IngredientNormalizer.canonicalKey(name)
-        if let category = IngredientCatalog.category(forKey: key) { return category }
+        if let category = IngredientCatalog.category(forKey: key) ?? PackSizes.builtIn(forKey: key)?.category { return category }
         let words = name.lowercased()
             .components(separatedBy: CharacterSet.letters.inverted)
             .filter { !$0.isEmpty }
@@ -127,6 +127,12 @@ enum PantryExpiry {
     // Order matters: "tiefkühl-erbsen" is frozen before it is produce.
     private static let keywordTable: [(Category, [String])] = [
         (.frozenFoods, ["tiefkühl", "tk", "frozen", "glace", "ice cream", "surgel"]),
+        (.cannedFoodsAndSoups, ["canned", "tinned", "dosen", "konserve"]),
+        // Words that start like another aisle's ("egg", "butter", "sel", "ham").
+        (.produce, ["eggplant", "butternut", "selleri"]),
+        (.saucesAndCondiments, ["peanut butter", "almond butter", "erdnussbutter"]),
+        (.pastaRiceAndBeans, ["butter bean"]),
+        (.bakery, ["hamburger bun"]),
         (.spicesAndSeasonings, ["salt", "salz", "sel", "pfeffer", "poivre", "curry", "zimt", "cinnamon",
                                 "oregano", "thymian", "thyme", "muskat", "nutmeg", "kreuzkümmel", "cumin",
                                 "gewürz", "spice", "paprikapulver", "chilipulver"]),

@@ -44,7 +44,7 @@ enum SampleData {
                            prepTime: PreparationTime(prepTime: minutes / 3, cookingTime: minutes - minutes / 3))
             r.servings = servings
             r.image = photo(photoName)
-            r.ingredients = ingredients.map { Ingredient(id: UUID(), name: $0.0, amount: $0.1, unit: $0.2, category: $0.3, tags: []) }
+            r.setIngredients(ingredients.map { Ingredient(id: UUID(), name: $0.0, amount: $0.1, unit: $0.2, category: $0.3, tags: []) })
             context.insert(r)
             return r
         }
